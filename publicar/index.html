@@ -2241,11 +2241,58 @@ function TeamLista({data,done,reload,onToast}){
    Uma lista só, estilo ClickUp: tarefa · cliente · responsável · status · prazo · atrasada.
    Admin vê o time todo; gestor (Rafael) vê quem ele gerencia (Pedro e Cris).
    Rotina fixa entra como tarefa de todo dia (o status vem do check que a pessoa marca). */
-function TeamView({onToast,isGestor}){
+/* ===================== GESTÃO estilo ClickUp (02/12/2026, Mateus) =====
+   Painel à esquerda com a hierarquia (Tarefas · Time · Clientes · Quadros) e a lista à direita. */
+function GestaoShell({session,onToast,isGestor,isAdmin,quadros,reloadQuadros}){
+  const [sel,setSel]=useState(function(){ try{ return JSON.parse(localStorage.getItem("reino_gestao_sel")||"null")||{t:"todas"}; }catch(e){ return {t:"todas"}; } });
+  const [team,setTeam]=useState([]),[clis,setClis]=useState([]);
+  const [abertos,setAbertos]=useState({time:true,clientes:true,quadros:true});
+  const narrow=typeof window!=="undefined"&&window.innerWidth<900;
+  useEffect(function(){ (async function(){
+    var s=await sb.auth.getSession(); var me=s.data.session.user.id;
+    var t=await sb.from("team_members").select("id,full_name,gestor_id").order("full_name");
+    setTeam((t.data||[]).filter(function(m){ return isGestor?m.gestor_id===me:m.id!==me; }));
+    var p=await sb.rpc("gestao_painel"); setClis(((p.data)||[]).filter(function(c){return c.gerenciado;}).map(function(c){return {id:c.id,nome:c.nome,fase:c.fase,alertas:(c.alertas||[]).length};}));
+  })(); },[isGestor]);
+  function ir(x){ setSel(x); try{ localStorage.setItem("reino_gestao_sel",JSON.stringify(x)); }catch(e){} }
+  var ativo=function(x){ return sel.t===x.t&&(sel.id||"")===(x.id||""); };
+  var item=function(x,ic,label,extra){ var on=ativo(x); return h("div",{key:x.t+(x.id||""),onClick:function(){ir(x);},
+      style:{display:"flex",alignItems:"center",gap:8,padding:narrow?"7px 12px":"7px 10px 7px "+(x.id?26:10)+"px",borderRadius:8,cursor:"pointer",fontSize:13.5,fontWeight:on?800:500,
+        background:on?"var(--gold-soft, rgba(226,27,45,.10))":"transparent",color:on?"var(--ink)":"var(--muted)",whiteSpace:"nowrap",flexShrink:0,border:narrow?"1px solid var(--line)":"none"}},
+      h("span",{style:{width:18,textAlign:"center"}},ic),h("span",{style:{flex:1,overflow:"hidden",textOverflow:"ellipsis"}},label),extra||null); };
+  var secao=function(k,label,filhos,acao){ return h("div",{key:k,style:{marginTop:12}},
+      h("div",{onClick:function(){setAbertos(function(a){var n=Object.assign({},a); n[k]=!a[k]; return n;});},style:{display:"flex",alignItems:"center",gap:6,padding:"4px 10px",fontSize:11,fontWeight:800,textTransform:"uppercase",letterSpacing:.5,color:"var(--muted)",cursor:"pointer"}},
+        h("span",{style:{fontSize:9,transform:abertos[k]?"none":"rotate(-90deg)"}},"▼"),label),
+      abertos[k]&&filhos); };
+  var badge=function(n){ return n?h("span",{style:{fontSize:10.5,fontWeight:800,color:"#fff",background:"#DC2626",borderRadius:999,padding:"1px 6px"}},n):null; };
+  var timeQ=(quadros||[]).filter(function(q){return q.escopo==="time";});
+  var navItems=[
+    item({t:"todas"},"✅","Todas as tarefas"),
+    secao("time","Time",team.map(function(m){ return item({t:"pessoa",id:m.id,nome:m.full_name},"👤",m.full_name); })),
+    secao("clientes","Clientes (assessoria)",[item({t:"clientes"},"🎯","Visão dos clientes")].concat(clis.map(function(c){ return item({t:"cliente",id:c.id,nome:c.nome},c.fase==="Rodando"?"🟢":"🔵",c.nome,badge(c.alertas)); }))),
+    timeQ.length?secao("quadros","Quadros",timeQ.map(function(q){ return item({t:"quadro",id:q.id,nome:q.nome},q.icone||"📋",q.nome); })):null
+  ];
+  var corpo;
+  if(sel.t==="clientes") corpo=h(GestaoView,{onToast:onToast});
+  else if(sel.t==="quadro") corpo=h(QuadroView,{key:"q"+sel.id,quadroId:sel.id,session:session,onToast:onToast,isAdmin:isAdmin,quadros:quadros,reloadQuadros:reloadQuadros});
+  else corpo=h(TeamView,{key:sel.t+(sel.id||""),onToast:onToast,isGestor:isGestor,escopo:sel});
+  return h("div",{style:{display:"flex",flexDirection:narrow?"column":"row",height:narrow?"auto":"calc(100vh - 72px)",minHeight:0}},
+    h("aside",{style:narrow
+        ?{display:"flex",gap:6,overflowX:"auto",padding:"10px 12px",borderBottom:"1px solid var(--line)",background:"var(--card)"}
+        :{width:250,flexShrink:0,borderRight:"1px solid var(--line)",background:"var(--card)",padding:"14px 10px",overflowY:"auto"}},
+      narrow?[item({t:"todas"},"✅","Todas"),item({t:"clientes"},"🎯","Clientes")].concat(team.map(function(m){return item({t:"pessoa",id:m.id,nome:m.full_name},"👤",m.full_name);}),clis.map(function(c){return item({t:"cliente",id:c.id,nome:c.nome},c.fase==="Rodando"?"🟢":"🔵",c.nome,badge(c.alertas));}),timeQ.map(function(q){return item({t:"quadro",id:q.id,nome:q.nome},q.icone||"📋",q.nome);}))
+            :[h("div",{key:"t",style:{fontSize:15,fontWeight:800,padding:"2px 10px 10px"}},"Gestão")].concat(navItems)),
+    h("div",{style:{flex:1,minWidth:0,overflowY:"auto"}},corpo)
+  );
+}
+
+function TeamView({onToast,isGestor,escopo}){
   const hoje=hojeStr();
   const [d,setD]=useState(null);
-  const [fResp,setFResp]=useState("todos");
-  const [novo,setNovo]=useState({t:"",conv:"",resp:"",prazo:hojeStr(),tipo:"avulsa"});
+  var esc=escopo||{t:"todas"};
+  const [fResp,setFResp]=useState(esc.t==="pessoa"?esc.id:"todos");
+  const [novo,setNovo]=useState({t:"",conv:esc.t==="cliente"?esc.id:"",resp:esc.t==="pessoa"?esc.id:"",prazo:hojeStr(),tipo:"avulsa"});
+  const [visao,setVisao]=useVisao("tarefas");
   const [instr,setInstr]=useState(null);
   const [fechados,setFechados]=useState({feitas:true});
   const load=useCallback(async()=>{
@@ -2275,6 +2322,7 @@ function TeamView({onToast,isGestor}){
     rows.push({k:"a"+a.id,id:a.id,tabela:"tarefas_avulsas",obj:a,titulo:a.titulo,cliente:a.conversation_id?(cliDe[a.conversation_id]||"cliente"):"",resp:a.user_id,feito:!!a.done,atras:atras,atrasoDias:atras?diasEntre(venc,hoje):0,prazo:venc,tipo:"Tarefa",de:a.de_nome||""}); });
   d.itens.forEach(function(i){ rows.push({k:"f"+i.id,id:i.id,tabela:"rotina_itens",obj:i,titulo:i.titulo,cliente:"",resp:i.user_id,feito:!!feitoFixa[i.id],atras:false,atrasoDias:0,prazo:hoje,tipo:"Rotina diária",de:""}); });
   if(fResp!=="todos") rows=rows.filter(function(r){return r.resp===fResp;});
+  if(esc.t==="cliente") rows=rows.filter(function(r){return r.obj&&r.obj.conversation_id===esc.id;});
   var grupos=[["atrasadas","Atrasadas","#DC2626",rows.filter(function(r){return r.atras;}).sort(function(a,b){return b.atrasoDias-a.atrasoDias;})],
               ["afazer","A fazer","#8A8A8A",rows.filter(function(r){return !r.atras&&!r.feito;}).sort(function(a,b){return String(a.prazo).localeCompare(String(b.prazo));})],
               ["feitas","Feitas hoje","#16A34A",rows.filter(function(r){return r.feito;})]];
@@ -2294,7 +2342,9 @@ function TeamView({onToast,isGestor}){
   var chip=function(k,l){ return h("button",{key:k,className:"subtab"+(fResp===k?" active":""),onClick:function(){setFResp(k);}},l); };
   var tot=rows.length, nAt=grupos[0][3].length, nOk=grupos[2][3].length;
   return h("div",{style:{padding:"18px 22px 40px",maxWidth:1240,margin:"0 auto",width:"100%",overflowY:"auto"}},
-    h("h2",{style:{fontSize:22,marginBottom:2}},"Tarefas do time"),
+    h("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:"wrap"}},
+      h("h2",{style:{fontSize:22,marginBottom:2}},esc.t==="pessoa"?("Tarefas · "+(esc.nome||"")):esc.t==="cliente"?("Cliente · "+(esc.nome||"")):"Todas as tarefas"),
+      h(VisaoToggle,{v:visao,setV:setVisao})),
     h("div",{style:{fontSize:13,color:"var(--muted)",marginBottom:14}},new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"long"})+" · "+nOk+" de "+tot+" feitas"+(nAt?" · ":""),nAt?h("b",{style:{color:"#DC2626"}},nAt+" atrasada(s)"):null),
     // criar tarefa
     h("div",{style:{display:"flex",gap:8,flexWrap:"wrap",background:"var(--card)",border:"1px solid var(--line)",borderRadius:12,padding:10,marginBottom:14}},
@@ -2308,9 +2358,17 @@ function TeamView({onToast,isGestor}){
       novo.tipo==="avulsa"&&h("input",{type:"date",value:novo.prazo,title:"Prazo",onChange:function(e){var v=e.target.value; setNovo(function(n){return Object.assign({},n,{prazo:v});});},style:Object.assign({},inp,{flex:"0 1 150px"})}),
       h("button",{className:"btn gold",onClick:add},"Adicionar")),
     // filtro por pessoa
-    h("div",{style:{display:"flex",gap:6,flexWrap:"wrap",marginBottom:10}},chip("todos","Todos"),d.team.map(function(m){return chip(m.id,m.full_name);})),
+    esc.t==="todas"&&h("div",{style:{display:"flex",gap:6,flexWrap:"wrap",marginBottom:10}},chip("todos","Todos"),d.team.map(function(m){return chip(m.id,m.full_name);})),
+    visao==="quadro"&&h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(260px,1fr))",gap:12,alignItems:"start"}},
+      grupos.map(function(g){ return h("div",{key:g[0],style:{background:"var(--bg)",border:"1px solid var(--line)",borderRadius:12,padding:10}},
+        h("div",{style:{display:"flex",alignItems:"center",gap:8,marginBottom:8}},h("span",{style:{background:g[2],color:"#fff",fontSize:11,fontWeight:800,textTransform:"uppercase",borderRadius:6,padding:"3px 9px"}},g[1]),h("span",{style:{fontSize:12,color:"var(--muted)",fontWeight:700}},g[3].length)),
+        g[3].map(function(r){ return h("div",{key:r.k,style:{background:"var(--card)",border:"1px solid var(--line)",borderRadius:10,padding:"9px 11px",marginBottom:7}},
+          h("div",{style:{fontWeight:700,fontSize:13.5,textDecoration:r.feito?"line-through":"none"}},r.titulo),
+          h("div",{style:{fontSize:11.5,color:"var(--muted)",marginTop:3}},[nomeDe[r.resp],r.cliente,r.tipo==="Rotina diária"?"🔁 todo dia":(r.prazo===hoje?"hoje":fmtDateBR(r.prazo))].filter(Boolean).join(" · ")),
+          r.atras&&h("div",{style:{fontSize:11.5,color:"#DC2626",fontWeight:800,marginTop:2}},"atrasada "+r.atrasoDias+" dia(s)"),
+          r.tabela==="tarefas_avulsas"&&h("button",{className:"btn sm "+(r.feito?"ghost":"gold"),style:{marginTop:7},onClick:function(){marcar(r,!r.feito);}},r.feito?"Reabrir":"✓ Feita")); })); })),
     d.team.length===0&&h("div",{className:"empty",style:{color:"var(--muted)"}},"Ninguém no seu time ainda."),
-    h("div",{style:{overflowX:"auto"}},h("div",{style:{minWidth:860}},
+    visao==="lista"&&h("div",{style:{overflowX:"auto"}},h("div",{style:{minWidth:860}},
       grupos.map(function(g){ var fechado=!!fechados[g[0]];
         return h("div",{key:g[0],style:{marginBottom:14}},
           h("div",{onClick:function(){setFechados(function(f){var x=Object.assign({},f); x[g[0]]=!f[g[0]]; return x;});},style:{display:"flex",alignItems:"center",gap:8,cursor:"pointer",padding:"6px 2px",userSelect:"none"}},
@@ -4016,7 +4074,7 @@ function Shell({session}){
     ["Entrega",[["clientes","Clientes"]],"gestao"], // 17/11: entrega/clientes saiu do Comercial e foi pra Gestão (Mateus)
     ["Gestão",[["relatorio","Desempenho"],["time","Time"]],"gestao"]
   ];
-  if(chefe){ GROUPS=GROUPS.filter(function(g){return g[2]!=="gestao";}).concat([["Gestão",[["time","Tarefas do time"],["clientes","Clientes"]].concat(isAdmin?[["relatorio","Desempenho"]]:[]),"gestao"]]); }
+  if(chefe){ GROUPS=GROUPS.filter(function(g){return g[2]!=="gestao";}).concat([["Gestão",[["time","Gestão"],["clientes","Entrega dos clientes"]].concat(isAdmin?[["relatorio","Desempenho"]]:[]),"gestao"]]); }
   var ADMIN_ONLY={time:1,relatorio:1};
   var byKey={}; GROUPS.forEach(function(g){ g[1].forEach(function(t){ byKey[t[0]]=t; }); });
   var baseGroups=GROUPS.filter(function(g){return isGestor||g[2]===ws;}).map(function(g){ return [g[0], g[1].filter(function(t){ return isAdmin || !ADMIN_ONLY[t[0]] || (isGestor&&t[0]==="time"); })]; }).filter(function(g){ return g[1].length>0; });
@@ -4080,7 +4138,7 @@ function Shell({session}){
       tab==="contatos"&&h(ContatosView,{search:search,onToast:onToast}),
       tab==="pesquisa"&&h(PesquisaView,{search:search,onToast:onToast}),
       tab==="painel"&&h(Dashboard,{onToast:onToast,email:session.user.email}),
-      tab==="time"&&(isAdmin||isGestor)&&h(TeamView,{onToast:onToast,isGestor:isGestor&&!isAdmin}),
+      tab==="time"&&(isAdmin||isGestor)&&h(GestaoShell,{session:session,onToast:onToast,isGestor:isGestor&&!isAdmin,isAdmin:isAdmin,quadros:quadros,reloadQuadros:loadQuadros}),
       tab==="relatorio"&&isAdmin&&h(RelatorioView,{onToast:onToast})
       )
     ),
