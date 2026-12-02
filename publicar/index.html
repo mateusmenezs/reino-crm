@@ -3789,27 +3789,30 @@ function ClientesEntregaView({modo,onToast}){
    Gerenciado = funil gerenciado pela Reino (assessoria): o Pedro lança a posição diária da campanha
    (tabela campanha_posicao) e a cobrança automática no WhatsApp cobra quem não lançou. */
 var GESTAO_ST={verde:["#16A34A","🟢 No ritmo"],amarelo:["#D97706","🟡 Atenção"],vermelho:["#DC2626","🔴 Problema"]};
+var GESTAO_DEC=[["manter","✋ Manter"],["otimizar","🔧 Otimizar"],["aumentar_orcamento","⬆️ Aumentar orçamento"],["diminuir_orcamento","⬇️ Diminuir orçamento"],["pausar","⏸ Pausar"]];
+var GESTAO_DEC_L={}; GESTAO_DEC.forEach(function(x){GESTAO_DEC_L[x[0]]=x[1];});
 function gNum(v,dec){ var n=Number(v); if(v===null||v===undefined||v===""||isNaN(n))return "—"; return n.toLocaleString("pt-BR",{minimumFractionDigits:dec||0,maximumFractionDigits:dec||0}); }
 function gBRL(v){ var n=Number(v); if(v===null||v===undefined||v===""||isNaN(n))return "—"; return "R$ "+n.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}); }
 function gOntem(){ var d=new Date(Date.now()-3*3600000-86400000); return d.toISOString().slice(0,10); }
 
 function PosicaoModal({cliente,meuNome,onClose,onToast,onSaved}){
-  const [f,setF]=useState({data:gOntem(),gasto:"",leads:"",agendamentos:"",calls_feitas:"",vendas:"",faturamento:"",status:"",comentario:"",proximo_passo:""});
+  const [f,setF]=useState({data:gOntem(),gasto:"",leads:"",agendamentos:"",calls_feitas:"",vendas:"",faturamento:"",status:"",decisao:"",pediu_criativos:false,comentario:"",proximo_passo:""});
   const [hist,setHist]=useState(null);
   const [busy,setBusy]=useState(false);
   const carregaHist=useCallback(async function(){ var r=await sb.from("campanha_posicao").select("*").eq("conversation_id",cliente.id).order("data",{ascending:false}).limit(14); setHist(r.data||[]); },[cliente.id]);
   useEffect(function(){ carregaHist(); },[carregaHist]);
   useEffect(function(){ if(!hist)return; var x=hist.find(function(p){return p.data===f.data;});
     var v=function(k){ return x&&x[k]!==null&&x[k]!==undefined?x[k]:""; };
-    setF(function(o){ return Object.assign({},o,{gasto:v("gasto"),leads:v("leads"),agendamentos:v("agendamentos"),calls_feitas:v("calls_feitas"),vendas:v("vendas"),faturamento:v("faturamento"),status:v("status"),comentario:v("comentario"),proximo_passo:v("proximo_passo")}); });
+    setF(function(o){ return Object.assign({},o,{gasto:v("gasto"),leads:v("leads"),agendamentos:v("agendamentos"),calls_feitas:v("calls_feitas"),vendas:v("vendas"),faturamento:v("faturamento"),status:v("status"),decisao:v("decisao"),pediu_criativos:!!(x&&x.pediu_criativos),comentario:v("comentario"),proximo_passo:v("proximo_passo")}); });
   },[hist,f.data]);
   var set=function(k){ return function(e){ var v=e.target.value; setF(function(o){ var n=Object.assign({},o); n[k]=v; return n; }); }; };
   var num=function(v,int){ if(v===""||v===null||v===undefined)return null; var n=Number(String(v).replace(",",".")); if(isNaN(n))return null; return int?Math.round(n):n; };
   async function salvar(){
     if(!f.data)return onToast("Informe a data.");
     if(!f.status)return onToast("Escolha o status (verde, amarelo ou vermelho).");
+    if(!f.decisao)return onToast("Escolha a decisão do dia (manter, otimizar, orçamento ou pausar).");
     setBusy(true);
-    var row={conversation_id:cliente.id,data:f.data,gasto:num(f.gasto),leads:num(f.leads,1),agendamentos:num(f.agendamentos,1),calls_feitas:num(f.calls_feitas,1),vendas:num(f.vendas,1),faturamento:num(f.faturamento),status:f.status,comentario:f.comentario.trim()||null,proximo_passo:f.proximo_passo.trim()||null,reportado_por:meuNome,atualizado_em:new Date().toISOString()};
+    var row={conversation_id:cliente.id,data:f.data,gasto:num(f.gasto),leads:num(f.leads,1),agendamentos:num(f.agendamentos,1),calls_feitas:num(f.calls_feitas,1),vendas:num(f.vendas,1),faturamento:num(f.faturamento),status:f.status,decisao:f.decisao,pediu_criativos:!!f.pediu_criativos,comentario:f.comentario.trim()||null,proximo_passo:f.proximo_passo.trim()||null,reportado_por:meuNome,atualizado_em:new Date().toISOString()};
     var r=await sb.from("campanha_posicao").upsert([row],{onConflict:"conversation_id,data"});
     setBusy(false);
     if(r.error)return onToast("Erro: "+r.error.message);
@@ -3830,6 +3833,13 @@ function PosicaoModal({cliente,meuNome,onClose,onToast,onSaved}){
         h("div",{style:{display:"flex",gap:6,flexWrap:"wrap"}},
           ["verde","amarelo","vermelho"].map(function(s){ var on=f.status===s; return h("button",{key:s,type:"button",className:"btn sm",onClick:function(){setF(function(o){return Object.assign({},o,{status:s});});},
             style:{background:on?GESTAO_ST[s][0]:"transparent",color:on?"#fff":"var(--ink)",border:"1px solid "+GESTAO_ST[s][0]}},GESTAO_ST[s][1]); }))),
+      h("div",{className:"field",style:{marginBottom:8}},h("label",null,"Decisão do dia"),
+        h("div",{style:{display:"flex",gap:6,flexWrap:"wrap"}},
+          GESTAO_DEC.map(function(dd){ var on=f.decisao===dd[0]; return h("button",{key:dd[0],type:"button",className:"btn sm",onClick:function(){setF(function(o){return Object.assign({},o,{decisao:dd[0]});});},
+            style:{background:on?"var(--ink)":"transparent",color:on?"var(--card)":"var(--ink)",border:"1px solid var(--line)"}},dd[1]); }))),
+      h("label",{style:{display:"flex",gap:8,alignItems:"center",fontSize:13,fontWeight:700,margin:"2px 0 10px",cursor:"pointer"}},
+        h("input",{type:"checkbox",checked:!!f.pediu_criativos,onChange:function(e){var v=e.target.checked; setF(function(o){return Object.assign({},o,{pediu_criativos:v});});}}),
+        "🎬 Pedi criativos novos ao cliente (fazer 1x por semana)"),
       h("div",{className:"field",style:{marginBottom:8}},h("label",null,"O que aconteceu"),h("textarea",{rows:2,value:f.comentario,onChange:set("comentario"),placeholder:"Ex.: CPL subiu, criativo 3 cansou"})),
       h("div",{className:"field",style:{marginBottom:8}},h("label",null,"Próximo passo"),h("textarea",{rows:2,value:f.proximo_passo,onChange:set("proximo_passo"),placeholder:"Ex.: subir 2 criativos novos amanhã"})),
       h("div",{style:{display:"flex",justifyContent:"flex-end",gap:8,marginTop:4}},
@@ -3839,11 +3849,11 @@ function PosicaoModal({cliente,meuNome,onClose,onToast,onSaved}){
         h("div",{style:{fontSize:12,fontWeight:800,color:"var(--muted)",marginBottom:6}},"Últimos dias"),
         hist===null?h("div",{className:"spin"}):hist.length===0?h("div",{style:{fontSize:12,color:"var(--muted)"}},"Nenhuma posição lançada ainda."):
         h("div",{style:{overflowX:"auto"}},h("table",{style:{width:"100%",fontSize:12,borderCollapse:"collapse"}},
-          h("thead",null,h("tr",{style:{color:"var(--muted)",textAlign:"left"}},["Dia","","Gasto","Leads","Agend.","Calls","Vendas"].map(function(t,i){return h("th",{key:i,style:{padding:"3px 4px"}},t);}))),
+          h("thead",null,h("tr",{style:{color:"var(--muted)",textAlign:"left"}},["Dia","","Decisão","Gasto","Leads","Agend.","Vendas"].map(function(t,i){return h("th",{key:i,style:{padding:"3px 4px"}},t);}))),
           h("tbody",null,hist.map(function(p){ return h("tr",{key:p.id,style:{borderTop:"1px solid var(--line)",cursor:"pointer"},title:(p.comentario||"")+(p.proximo_passo?" → "+p.proximo_passo:""),onClick:function(){setF(function(o){return Object.assign({},o,{data:p.data});});}},
             h("td",{style:{padding:"4px"}},fmtDateBR(p.data)),
             h("td",null,p.status?h("span",{style:{display:"inline-block",width:9,height:9,borderRadius:"50%",background:GESTAO_ST[p.status][0]}}):""),
-            h("td",null,gBRL(p.gasto)),h("td",null,gNum(p.leads)),h("td",null,gNum(p.agendamentos)),h("td",null,gNum(p.calls_feitas)),h("td",null,gNum(p.vendas))); }))))
+            h("td",null,(GESTAO_DEC_L[p.decisao]||"—")+(p.pediu_criativos?" 🎬":"")),h("td",null,gBRL(p.gasto)),h("td",null,gNum(p.leads)),h("td",null,gNum(p.agendamentos)),h("td",null,gNum(p.vendas))); }))))
       )
     )
   );
@@ -3878,7 +3888,7 @@ function MetasModal({cliente,onClose,onToast,onSaved}){
 function GestaoView({onToast}){
   const [rows,setRows]=useState(null);
   const [erro,setErro]=useState(null);
-  const [filtro,setFiltro]=useState(function(){ return lerPref("reino_gestao_filtro",["gerenciados","alerta","todos"],"gerenciados"); });
+  const [filtro,setFiltro]=useState(function(){ return lerPref("reino_gestao_filtro",["gerenciados","onboarding","rodando","alerta","todos"],"gerenciados"); });
   const [posSel,setPosSel]=useState(null),[metaSel,setMetaSel]=useState(null),[jorSel,setJorSel]=useState(null);
   const [meuNome,setMeuNome]=useState("time");
   useEffect(function(){ (async function(){ try{ var s=await sb.auth.getSession(); var uid=s&&s.data&&s.data.session&&s.data.session.user&&s.data.session.user.id; if(uid){ var m=await sb.from("team_members").select("full_name").eq("id",uid).maybeSingle(); if(m.data&&m.data.full_name)setMeuNome(m.data.full_name); } }catch(e){} })(); },[]);
@@ -3888,14 +3898,14 @@ function GestaoView({onToast}){
   var ger=rows.filter(function(x){return x.gerenciado;});
   var comOntem=ger.filter(function(x){return x.tem_ontem;}).length;
   var comAlerta=rows.filter(function(x){return (x.alertas||[]).length>0;});
-  var vis=filtro==="gerenciados"?ger:filtro==="alerta"?comAlerta:rows;
+  var vis=filtro==="gerenciados"?ger:filtro==="alerta"?comAlerta:filtro==="onboarding"?rows.filter(function(x){return x.fase!=="Rodando";}):filtro==="rodando"?rows.filter(function(x){return x.fase==="Rodando";}):rows;
   var chip=function(k,l){ return h("button",{key:k,className:"subtab"+(filtro===k?" active":""),onClick:function(){setFiltro(k); gravarPref("reino_gestao_filtro",k);}},l); };
   var kpi=function(l,v,cor){ return h("div",{style:{background:"var(--card)",border:"1px solid var(--line)",borderRadius:12,padding:"10px 14px",minWidth:130}},
     h("div",{style:{fontSize:11,color:"var(--muted)",fontWeight:700,textTransform:"uppercase",letterSpacing:.3}},l),
     h("div",{style:{fontSize:20,fontWeight:800,color:cor||"var(--ink)",marginTop:2}},v)); };
   var stat=function(l,v){ return h("div",{style:{minWidth:0}},h("div",{style:{fontSize:10,color:"var(--muted)",fontWeight:700}},l),h("div",{style:{fontSize:13,fontWeight:800}},v)); };
   return h(Fr,null,
-    h("div",{style:{padding:"4px 20px 0",fontSize:12.5,color:"var(--muted)"}},"Onde está cada cliente e como estão as campanhas. O Pedro lança a posição do dia; a cobrança no WhatsApp sai seg–sex (Pedro 10h e 15h, Rafael 11h30)."),
+    h("div",{style:{padding:"4px 20px 0",fontSize:12.5,color:"var(--muted)"}},h("b",null,"Onboarding")," = as calls até a campanha ficar pronta. ",h("b",null,"Rodando")," = todo dia analisa e decide (manter, otimizar, aumentar/diminuir orçamento ou pausar) e pede criativos 1x por semana. Com a campanha no ar, o Pedro lança a posição do dia e a cobrança sai no WhatsApp seg–sex."),
     erro&&h("div",{style:{margin:"10px 20px",padding:10,borderRadius:10,background:"#FEF2F2",color:"#B91C1C",fontSize:12.5}},"Erro ao carregar: "+erro),
     h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",padding:"12px 20px 4px"}},
       kpi("Gerenciados",ger.length),
@@ -3903,20 +3913,24 @@ function GestaoView({onToast}){
       kpi("Com alerta",comAlerta.length,comAlerta.length?"#DC2626":"#16A34A"),
       kpi("Clientes na entrega",rows.length)),
     h("div",{style:{display:"flex",gap:6,flexWrap:"wrap",padding:"8px 20px 2px"}},
-      chip("gerenciados","🎯 Gerenciados (assessoria)"),chip("alerta","⚠️ Com alerta"),chip("todos","Todos os clientes")),
+      chip("gerenciados","🎯 Assessoria"),chip("onboarding","🔵 Onboarding"),chip("rodando","🟢 Rodando"),chip("alerta","⚠️ Com alerta"),chip("todos","Todos os clientes")),
     vis.length===0
       ? h("div",{className:"empty",style:{padding:"28px 20px",color:"var(--muted)"}},filtro==="gerenciados"?"Nenhum cliente marcado como gerenciado. Em \"Todos os clientes\", abra ⚙️ Gestão no cliente e marque.":"Nada por aqui. ✅")
       : h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(300px,1fr))",gap:12,padding:"12px 20px 28px"}},
         vis.map(function(x){
           var ca=x.call_atual; var d7=x.d7||{}; var up=x.ult_posicao; var al=x.alertas||[];
-          var fase=ca?("Call "+ca.ordem+" · "+ca.titulo+" · "+(ca.status==="agendada"&&ca.inicio?"agendada "+fmtDateBR(ca.inicio):ca.status==="confirmar"?"confirmar se aconteceu":"a agendar")+" · com "+ca.responsavel):"Todas as calls feitas ✅";
+          var rod=x.fase==="Rodando";
+          var fase=rod?"Campanha rodando — análise diária":(ca?("Call "+ca.ordem+" de "+(x.calls_total||0)+" · "+ca.titulo+" · "+(ca.status==="agendada"&&ca.inicio?"agendada "+fmtDateBR(ca.inicio):ca.status==="confirmar"?"confirmar se aconteceu":"a agendar")+" · com "+ca.responsavel):"—");
           return h("div",{key:x.id,style:{background:"var(--card)",border:"1px solid "+(al.length?"#FCA5A5":"var(--line)"),borderRadius:14,padding:"13px 15px",display:"flex",flexDirection:"column",gap:8}},
             h("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}},
               h("div",{style:{fontWeight:800,fontSize:14.5,minWidth:0,wordBreak:"break-word"}},x.nome),
               h("span",{style:{fontSize:10.5,fontWeight:800,textTransform:"uppercase",color:"var(--link)",background:"var(--bg)",border:"1px solid var(--line)",borderRadius:999,padding:"3px 9px",whiteSpace:"nowrap"}},x.produto+(x.gerenciado?" · 🎯":""))),
-            h("div",{style:{fontSize:12,color:"var(--ink)"}},h("b",null,"Fase: "),fase,h("span",{style:{color:"var(--muted)"}}," ("+(x.calls_feitas||0)+"/"+(x.calls_total||0)+" calls)")),
+            h("div",{style:{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}},
+              h("span",{style:{background:rod?"#16A34A":"#2563EB",color:"#fff",fontSize:10.5,fontWeight:800,textTransform:"uppercase",letterSpacing:.4,borderRadius:6,padding:"3px 8px"}},rod?"Rodando":"Onboarding"),
+              h("span",{style:{fontSize:12,color:"var(--ink)"}},fase)),
+            x.ult_posicao&&x.ult_posicao.decisao&&h("div",{style:{fontSize:12,color:"var(--muted)"}},"Última decisão: ",h("b",{style:{color:"var(--ink)"}},GESTAO_DEC_L[x.ult_posicao.decisao]||x.ult_posicao.decisao),x.ult_criativos?" · criativos pedidos em "+fmtDateBR(x.ult_criativos):" · criativos ainda não pedidos"),
             x.gerenciado&&h(Fr,null,
-              h("div",{style:{fontSize:12,fontWeight:700,color:x.tem_ontem?"#16A34A":"#D97706"}},x.tem_ontem?"✅ Posição de ontem lançada":"⚠️ Sem posição de ontem"),
+              x.no_ar?h("div",{style:{fontSize:12,fontWeight:700,color:x.tem_ontem?"#16A34A":"#D97706"}},x.tem_ontem?"✅ Posição de ontem lançada":"⚠️ Sem posição de ontem"):h("div",{style:{fontSize:12,color:"var(--muted)"}},"Campanha ainda não está no ar (entra na análise diária depois da Call 2)."),
               h("div",{style:{display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:6,background:"var(--bg)",borderRadius:10,padding:"8px 10px"}},
                 stat("Gasto 7d",gBRL(d7.gasto)),stat("Leads",gNum(d7.leads)),stat("Agend.",gNum(d7.agendamentos)+(x.meta_agendamentos_semana?"/"+x.meta_agendamentos_semana:"")),stat("CPL",gBRL(d7.cpl)),stat("Custo/agend.",gBRL(d7.cpa))),
               up&&h("div",{style:{fontSize:12,color:"var(--muted)"}},
