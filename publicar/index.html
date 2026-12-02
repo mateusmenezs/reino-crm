@@ -2336,7 +2336,8 @@ function TeamView({onToast,isGestor,escopo}){
     var x=await sb.from("tarefas_avulsas").update({done:feito}).eq("id",r.id); if(x.error)return onToast("Erro: "+x.error.message); load(); }
   async function apagar(r){ if(!confirm("Apagar \""+r.titulo+"\"?"))return; var x=await sb.from(r.tabela).delete().eq("id",r.id); if(x.error)return onToast("Erro: "+x.error.message); load(); }
   var inp={padding:"9px 10px",border:"1px solid var(--line)",borderRadius:9,fontSize:13.5,background:"var(--card)",color:"var(--ink)"};
-  var grid="2.6fr 1.3fr 1fr .9fr .9fr 130px 70px";
+  var estreito=window.innerWidth<760;
+  var grid=estreito?"1fr 112px":"2.4fr 1.2fr .9fr .8fr .8fr 120px 64px";
   var cel={padding:"10px 10px",fontSize:13.5,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"};
   var hd=Object.assign({},cel,{fontSize:11,fontWeight:800,color:"var(--muted)",textTransform:"uppercase",letterSpacing:.3,padding:"7px 10px"});
   var chip=function(k,l){ return h("button",{key:k,className:"subtab"+(fResp===k?" active":""),onClick:function(){setFResp(k);}},l); };
@@ -2348,17 +2349,16 @@ function TeamView({onToast,isGestor,escopo}){
     h("div",{style:{fontSize:13,color:"var(--muted)",marginBottom:14}},new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"long"})+" · "+nOk+" de "+tot+" feitas"+(nAt?" · ":""),nAt?h("b",{style:{color:"#DC2626"}},nAt+" atrasada(s)"):null),
     // criar tarefa
     h("div",{style:{display:"flex",gap:8,flexWrap:"wrap",background:"var(--card)",border:"1px solid var(--line)",borderRadius:12,padding:10,marginBottom:14}},
-      h("input",{value:novo.t,placeholder:"+ Nova tarefa",onChange:function(e){var v=e.target.value; setNovo(function(n){return Object.assign({},n,{t:v});});},onKeyDown:function(e){if(e.key==="Enter")add();},style:Object.assign({},inp,{flex:"2 1 240px"})}),
-      h("select",{value:novo.conv,onChange:function(e){var v=e.target.value; setNovo(function(n){return Object.assign({},n,{conv:v});});},style:Object.assign({},inp,{flex:"1 1 160px"})},
+      h("input",{value:novo.t,placeholder:"+ Nova tarefa",onChange:function(e){var v=e.target.value; setNovo(function(n){return Object.assign({},n,{t:v});});},onKeyDown:function(e){if(e.key==="Enter")add();},style:Object.assign({},inp,{flex:"2 1 200px"})}),
+      h("select",{value:novo.conv,onChange:function(e){var v=e.target.value; setNovo(function(n){return Object.assign({},n,{conv:v});});},style:Object.assign({},inp,{flex:"1 1 140px"})},
         h("option",{value:""},"Cliente (opcional)"), d.clientes.map(function(c){return h("option",{key:c.id,value:c.id},(c.ger?"🎯 ":"")+c.nome);})),
-      h("select",{value:novo.resp,onChange:function(e){var v=e.target.value; setNovo(function(n){return Object.assign({},n,{resp:v});});},style:Object.assign({},inp,{flex:"0 1 130px"})},
+      h("select",{value:novo.resp,onChange:function(e){var v=e.target.value; setNovo(function(n){return Object.assign({},n,{resp:v});});},style:Object.assign({},inp,{flex:"0 1 110px"})},
         d.team.map(function(m){return h("option",{key:m.id,value:m.id},m.full_name);})),
-      h("select",{value:novo.tipo,onChange:function(e){var v=e.target.value; setNovo(function(n){return Object.assign({},n,{tipo:v});});},style:Object.assign({},inp,{flex:"0 1 150px"})},
+      h("select",{value:novo.tipo,onChange:function(e){var v=e.target.value; setNovo(function(n){return Object.assign({},n,{tipo:v});});},style:Object.assign({},inp,{flex:"0 1 140px"})},
         h("option",{value:"avulsa"},"Tarefa com prazo"),h("option",{value:"fixa"},"Rotina (todo dia)")),
-      novo.tipo==="avulsa"&&h("input",{type:"date",value:novo.prazo,title:"Prazo",onChange:function(e){var v=e.target.value; setNovo(function(n){return Object.assign({},n,{prazo:v});});},style:Object.assign({},inp,{flex:"0 1 150px"})}),
+      novo.tipo==="avulsa"&&h("input",{type:"date",value:novo.prazo,title:"Prazo",onChange:function(e){var v=e.target.value; setNovo(function(n){return Object.assign({},n,{prazo:v});});},style:Object.assign({},inp,{flex:"0 1 135px"})}),
       h("button",{className:"btn gold",onClick:add},"Adicionar")),
     // filtro por pessoa
-    esc.t==="todas"&&h("div",{style:{display:"flex",gap:6,flexWrap:"wrap",marginBottom:10}},chip("todos","Todos"),d.team.map(function(m){return chip(m.id,m.full_name);})),
     visao==="quadro"&&h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(260px,1fr))",gap:12,alignItems:"start"}},
       grupos.map(function(g){ return h("div",{key:g[0],style:{background:"var(--bg)",border:"1px solid var(--line)",borderRadius:12,padding:10}},
         h("div",{style:{display:"flex",alignItems:"center",gap:8,marginBottom:8}},h("span",{style:{background:g[2],color:"#fff",fontSize:11,fontWeight:800,textTransform:"uppercase",borderRadius:6,padding:"3px 9px"}},g[1]),h("span",{style:{fontSize:12,color:"var(--muted)",fontWeight:700}},g[3].length)),
@@ -2368,7 +2368,7 @@ function TeamView({onToast,isGestor,escopo}){
           r.atras&&h("div",{style:{fontSize:11.5,color:"#DC2626",fontWeight:800,marginTop:2}},"atrasada "+r.atrasoDias+" dia(s)"),
           r.tabela==="tarefas_avulsas"&&h("button",{className:"btn sm "+(r.feito?"ghost":"gold"),style:{marginTop:7},onClick:function(){marcar(r,!r.feito);}},r.feito?"Reabrir":"✓ Feita")); })); })),
     d.team.length===0&&h("div",{className:"empty",style:{color:"var(--muted)"}},"Ninguém no seu time ainda."),
-    visao==="lista"&&h("div",{style:{overflowX:"auto"}},h("div",{style:{minWidth:860}},
+    visao==="lista"&&h("div",null,h("div",null,
       grupos.map(function(g){ var fechado=!!fechados[g[0]];
         return h("div",{key:g[0],style:{marginBottom:14}},
           h("div",{onClick:function(){setFechados(function(f){var x=Object.assign({},f); x[g[0]]=!f[g[0]]; return x;});},style:{display:"flex",alignItems:"center",gap:8,cursor:"pointer",padding:"6px 2px",userSelect:"none"}},
@@ -2377,20 +2377,23 @@ function TeamView({onToast,isGestor,escopo}){
             h("span",{style:{fontSize:12,color:"var(--muted)",fontWeight:700}},g[3].length)),
           !fechado&&h("div",{style:{border:"1px solid var(--line)",borderRadius:10,overflow:"hidden",background:"var(--card)"}},
             h("div",{style:{display:"grid",gridTemplateColumns:grid,background:"var(--bg)",borderBottom:"1px solid var(--line)"}},
-              ["Tarefa","Cliente","Responsável","Prazo","Atraso","Status",""].map(function(t,i){return h("div",{key:i,style:hd},t);})),
+              (estreito?["Tarefa","Status"]:["Tarefa","Cliente","Responsável","Prazo","Atraso","Status",""]).map(function(t,i){return h("div",{key:i,style:hd},t);})),
             g[3].length===0&&h("div",{style:{padding:"10px 12px",fontSize:12.5,color:"var(--muted)"}},g[0]==="atrasadas"?"Nada atrasado ✅":"—"),
             g[3].map(function(r,ix){
               return h("div",{key:r.k,style:{display:"grid",gridTemplateColumns:grid,borderTop:ix?"1px solid var(--line)":"none",alignItems:"center"}},
-                h("div",{style:Object.assign({},cel,{fontWeight:600,textDecoration:r.feito?"line-through":"none",color:r.feito?"var(--muted)":"var(--ink)"}),title:r.titulo+(r.de?" · pedido por "+r.de:"")},r.titulo,r.tipo==="Rotina diária"?h("span",{style:{marginLeft:6,fontSize:10.5,fontWeight:700,color:"var(--muted)"}},"🔁 rotina"):null),
-                h("div",{style:cel},r.cliente||h("span",{style:{color:"var(--muted)"}},"—")),
-                h("div",{style:cel},nomeDe[r.resp]||"—"),
-                h("div",{style:Object.assign({},cel,{color:r.atras?"#DC2626":"var(--ink)",fontWeight:r.atras?700:400})},r.tipo==="Rotina diária"?"todo dia":(r.prazo===hoje?"hoje":fmtDateBR(r.prazo))),
-                h("div",{style:Object.assign({},cel,{color:r.atras?"#DC2626":"var(--muted)",fontWeight:r.atras?800:400})},r.atras?(r.atrasoDias+" dia(s)"):"—"),
+                estreito?h("div",{style:Object.assign({},cel,{whiteSpace:"normal"})},
+                    h("div",{style:{fontWeight:600,textDecoration:r.feito?"line-through":"none",color:r.feito?"var(--muted)":"var(--ink)"}},r.titulo),
+                    h("div",{style:{fontSize:11.5,color:r.atras?"#DC2626":"var(--muted)",marginTop:2}},[nomeDe[r.resp],r.cliente,r.tipo==="Rotina diária"?"🔁 todo dia":(r.prazo===hoje?"hoje":fmtDateBR(r.prazo)),r.atras?("atrasada "+r.atrasoDias+"d"):""].filter(Boolean).join(" · "))):null,
+                !estreito&&h("div",{style:Object.assign({},cel,{fontWeight:600,textDecoration:r.feito?"line-through":"none",color:r.feito?"var(--muted)":"var(--ink)"}),title:r.titulo+(r.de?" · pedido por "+r.de:"")},r.titulo,r.tipo==="Rotina diária"?h("span",{style:{marginLeft:6,fontSize:10.5,fontWeight:700,color:"var(--muted)"}},"🔁 rotina"):null),
+                !estreito&&h("div",{style:cel},r.cliente||h("span",{style:{color:"var(--muted)"}},"—")),
+                !estreito&&h("div",{style:cel},nomeDe[r.resp]||"—"),
+                !estreito&&h("div",{style:Object.assign({},cel,{color:r.atras?"#DC2626":"var(--ink)",fontWeight:r.atras?700:400})},r.tipo==="Rotina diária"?"todo dia":(r.prazo===hoje?"hoje":fmtDateBR(r.prazo))),
+                !estreito&&h("div",{style:Object.assign({},cel,{color:r.atras?"#DC2626":"var(--muted)",fontWeight:r.atras?800:400})},r.atras?(r.atrasoDias+" dia(s)"):"—"),
                 h("div",{style:cel},r.tabela==="tarefas_avulsas"
                   ? h("select",{value:r.feito?"feita":"afazer",onChange:function(e){marcar(r,e.target.value==="feita");},style:{width:"100%",padding:"5px 7px",border:"1px solid "+(r.feito?"#16A34A":r.atras?"#DC2626":"var(--line)"),borderRadius:7,fontSize:12.5,fontWeight:700,background:"var(--card)",color:r.feito?"#16A34A":r.atras?"#DC2626":"var(--ink)"}},
                       h("option",{value:"afazer"},r.atras?"Atrasada":"A fazer"),h("option",{value:"feita"},"Feita"))
                   : h("span",{style:{fontSize:12,fontWeight:700,color:r.feito?"#16A34A":"var(--muted)"}},r.feito?"Feita":"A fazer")),
-                h("div",{style:Object.assign({},cel,{display:"flex",gap:4})},
+                !estreito&&h("div",{style:Object.assign({},cel,{display:"flex",gap:4})},
                   h("button",{className:"out",title:"Passo a passo",onClick:function(){setInstr({tarefa:r.obj,tabela:r.tabela});}},r.obj.instrucoes?"📋":"📋＋"),
                   h("button",{className:"out",title:"Apagar",onClick:function(){apagar(r);}},"🗑")));
             }))
