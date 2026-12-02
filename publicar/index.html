@@ -2692,23 +2692,24 @@ function OnboardingView({onToast}){
     setRows(convs.map(function(c){ var mi=mmap[c.id]||{}; return {conv:c,_m:mi,trafego:!!mi.is_trafego,mensal:isMensal(c),produto:c.produto||"—",calls:(callmap[c.id]||[]).sort(function(a,b){return a.ordem-b.ordem;}),passos:pmap[c.id]||[]}; }));
   },[]);
   useEffect(function(){load();},[load]);
-  var STAGES=["Venda","Form de contrato","Contrato enviado","Contrato assinado","Briefing","Estratégia","Executando primeiros passos","Teste de temas rodando","Comercial","Concluído"];
-  var CORES={"Venda":"#22C55E","Form de contrato":"#8A8A8A","Contrato enviado":"#F59E0B","Contrato assinado":"#059669","Briefing":"#0EA5E9","Estratégia":"#E21B2D","Executando primeiros passos":"#D97706","Teste de temas rodando":"#F59E0B","Comercial":"#8B5CF6","Concluído":"#059669"};
+  var STAGES=["Venda","Form de contrato","Contrato enviado","Contrato assinado","Briefing","Diagnóstico","Executando primeiros passos","Campanha de teste","Construção do funil","Comercial","Concluído"];
+  var CORES={"Venda":"#22C55E","Form de contrato":"#8A8A8A","Contrato enviado":"#F59E0B","Contrato assinado":"#059669","Briefing":"#0EA5E9","Diagnóstico":"#E21B2D","Construção do funil":"#0EA5E9","Campanha de teste":"#F59E0B","Executando primeiros passos":"#D97706","Comercial":"#8B5CF6","Concluído":"#059669"};
   function callByOrdem(x,o){ for(var i=0;i<(x.calls||[]).length;i++){ if(x.calls[i].ordem===o)return x.calls[i]; } return null; }
   function currentCall(x){ for(var i=0;i<(x.calls||[]).length;i++){ if(!x.calls[i].feita_em)return x.calls[i]; } return null; }
   function stage(x){
     var c=x.conv, c1=callByOrdem(x,1),c2=callByOrdem(x,2),c3=callByOrdem(x,3);
-    if(c3&&c3.feita_em)return "Concluído";
-    if(c2&&c2.feita_em)return "Comercial";
-    if(c1&&c1.feita_em){ var ps=x.passos||[]; if(ps.length>0&&ps.filter(function(p){return !p.feito_em;}).length>0)return "Executando primeiros passos"; return "Teste de temas rodando"; }
-    if(c.contrato_assinado_em){ if(c.briefing_ok_em)return "Estratégia"; if(c.briefing_enviado_em)return "Briefing"; return "Contrato assinado"; }
+    var cs=x.calls||[]; if(cs.length&&cs.every(function(k){return !!k.feita_em;}))return "Concluído";
+    if(c3&&c3.feita_em)return "Comercial";
+    if(c2&&c2.feita_em)return "Construção do funil";
+    if(c1&&c1.feita_em){ var ps=x.passos||[]; if(ps.length>0&&ps.filter(function(p){return !p.feito_em;}).length>0)return "Executando primeiros passos"; return "Campanha de teste"; }
+    if(c.contrato_assinado_em){ if(c.briefing_ok_em)return "Diagnóstico"; if(c.briefing_enviado_em)return "Briefing"; return "Contrato assinado"; }
     if(c.contrato_enviado_em||c.form_contrato_ok_em)return "Contrato enviado";
     if(c.form_contrato_enviado_em)return "Form de contrato";
     return "Venda";
   }
   function diasDe(iso){ if(!iso)return null; return Math.floor((Date.now()-new Date(iso).getTime())/86400000); }
   function refTs(x,st){ var c=x.conv; var map={"Venda":c.venda_em,"Form de contrato":c.form_contrato_enviado_em,"Contrato enviado":c.contrato_enviado_em,"Contrato assinado":c.contrato_assinado_em,"Briefing":c.briefing_enviado_em}; if(map[st]!==undefined)return map[st]; var cur=currentCall(x); return cur?(cur.inicio||cur.nudge_em||cur.criado_em):null; }
-  var THR={1:6,2:8,3:9};
+  var THR={1:6,2:8,3:9,4:10};
   async function moverEtapa(x,destino){
     if(stage(x)===destino)return;
     var di=STAGES.indexOf(destino), nowv=new Date().toISOString(), c=x.conv, convPatch={};
@@ -2737,18 +2738,18 @@ function OnboardingView({onToast}){
   }
   if(rows===null)return h("div",{className:"center"},h("div",{className:"spin"}));
   var vis=rows.filter(function(x){ if(fProd!=="Todos"&&x.produto!==fProd)return false; if(fTipo==="Mensal"&&!x.mensal)return false; if(fTipo==="Tráfego"&&!x.trafego)return false; return true; });
-  var prodChips=["Todos","Aceleração","Ativação","Start"];
+  var prodChips=["Todos","Assessoria","Aceleração","Ativação","Start"];
   var tipoChips=[["Todos","Todos"],["Mensal","💳 Mensalista"],["Tráfego","🚀 Tráfego"]];
   var chip=function(active,label,on){ return h("button",{key:label,className:"subtab"+(active?" active":""),onClick:on},label); };
   function cardInfo(x,st){
     if(st==="Concluído")return "1º mês concluído ✅";
     if(st==="Executando primeiros passos"){ var ps=x.passos||[]; return ps.filter(function(p){return p.feito_em;}).length+"/"+ps.length+" passos feitos"; }
     var cur=currentCall(x);
-    if((st==="Estratégia"||st==="Teste de temas rodando"||st==="Comercial")&&cur){ var s=(cur.status==="agendada"&&cur.inicio)?("agendada "+fmtDateBR(cur.inicio)):cur.status==="agendada"?"agendada":"a agendar"; return cur.titulo+" "+s+" · "+cur.responsavel; }
+    if((st==="Diagnóstico"||st==="Campanha de teste"||st==="Construção do funil"||st==="Comercial")&&cur){ var s=(cur.status==="agendada"&&cur.inicio)?("agendada "+fmtDateBR(cur.inicio)):cur.status==="agendada"?"agendada":"a agendar"; return cur.titulo+" "+s+" · "+cur.responsavel; }
     var d=diasDe(refTs(x,st)); return d!=null?("parado há "+d+"d"):"agora";
   }
   return h(Fr,null,
-    h("div",{style:{padding:"4px 20px 0",fontSize:12.5,color:"var(--muted)"}},"Jornada completa do cliente — ",vis.length," de ",rows.length," cliente(s). Da venda ao 1º mês entregue (as 3 calls). ",h("b",null,"Arraste o card")," pra corrigir a etapa, ou clique pra ver tudo e agir."),
+    h("div",{style:{padding:"4px 20px 0",fontSize:12.5,color:"var(--muted)"}},"Jornada completa do cliente — ",vis.length," de ",rows.length," cliente(s). Da venda ao 1º mês entregue (4 calls; Ativação e Start, 2). ",h("b",null,"Arraste o card")," pra corrigir a etapa, ou clique pra ver tudo e agir."),
     h("div",{style:{display:"flex",flexWrap:"wrap",gap:6,padding:"8px 20px 2px",alignItems:"center"}},
       prodChips.map(function(p){return chip(fProd===p,p,function(){setFProd(p);});}),
       h("span",{style:{width:1,height:18,background:"var(--line)",margin:"0 4px"}}),
@@ -2879,8 +2880,8 @@ function EntregaView({onToast}){
   const [rows,setRows]=useState(null);
   const [sel,setSel]=useState(null);
   const [fProd,setFProd]=useState("Todos"),[fTipo,setFTipo]=useState("Todos");
-  const COLS=["Estratégia","Criação de funil","Comercial","Concluído"];
-  const CORES={"Estratégia":"#8A8A8A","Criação de funil":"#0EA5E9","Comercial":"#8B5CF6","Concluído":"#059669"};
+  const COLS=["Diagnóstico","Campanha de teste","Construção do funil","Comercial","Concluído"];
+  const CORES={"Diagnóstico":"#8A8A8A","Campanha de teste":"#F59E0B","Construção do funil":"#0EA5E9","Comercial":"#8B5CF6","Concluído":"#059669"};
   function isMensal(c){ if(typeof c.mensal==="boolean")return c.mensal; var fp=((c.forma_pagamento||"")+"").toLowerCase(); if(fp.indexOf("boleto")>=0)return true; var pl=c.pgto_plano; if(Array.isArray(pl)&&pl.length>=2){ var pend=pl.filter(function(p){return p&&p.pago!==true;}).length; return pend>=1; } return false; }
   const load=useCallback(async function(){
     var ec=await sb.from("entrega_calls").select("*").order("ordem");
@@ -2905,7 +2906,7 @@ function EntregaView({onToast}){
     if(fTipo==="Tráfego" && !x.trafego) return false;
     return true;
   });
-  var prodChips=["Todos","Aceleração","Ativação","Start"];
+  var prodChips=["Todos","Assessoria","Aceleração","Ativação","Start"];
   var tipoChips=[["Todos","Todos"],["Mensal","💳 Mensalista (boleto)"],["Tráfego","🚀 Tráfego"]];
   var chip=function(active,label,on){ return h("button",{key:label,className:"subtab"+(active?" active":""),onClick:on},label); };
   return h(Fr,null,
@@ -3445,8 +3446,8 @@ function ConversasView({search,account,userId,onToast}){
 
 /* ===================== CLIENTES (Entrega numa tela só: Jornada · Tráfego · CS / Pagamentos) ===================== */
 /* ===== Clientes em ENTREGA — lista simples dividida em Onboarding / Execução =====
-   Onboarding = da venda até o fim da Call 2 (entrega_calls ordem 2 ainda sem feita_em).
-   Execução   = depois da Call 2 (ordem 2 com feita_em).
+   Onboarding = da venda até o funil pronto (call 3 sem feita_em; Ativação/Start: call 2).
+   Execução   = funil pronto (call 3 feita; Ativação/Start: call 2 feita).
    Campos: Nome (contacts.full_name), Instagram/Nicho/Objetivo (conversations.briefing_*),
    Produto (conversations.produto). Enquanto o briefing não roda, briefing_* ficam nulos:
    Instagram cai pro @ do mentorado se houver; nicho/objetivo mostram "—". */
@@ -3503,12 +3504,14 @@ function ClientesEntregaView({modo,onToast}){
     var convs=r.data||[]; var ids=convs.map(function(c){return c.id;});
     var c2={},igm={},ent={};
     try{ if(ids.length){
-      var ec=await sb.from("entrega_calls").select("conversation_id,ordem,feita_em").eq("ordem",2).in("conversation_id",ids);
-      (ec.data||[]).forEach(function(x){ if(x.feita_em)c2[x.conversation_id]=true; });
+      var pmap={}; convs.forEach(function(c){ pmap[c.id]=c.produto; });
+      var ec=await sb.from("entrega_calls").select("conversation_id,ordem,feita_em").in("ordem",[2,3]).in("conversation_id",ids);
+      // execução = funil pronto: call 3 feita (Ativação/Start só têm 2 calls: call 2 feita)
+      (ec.data||[]).forEach(function(x){ var curto=pmap[x.conversation_id]==="Ativação"||pmap[x.conversation_id]==="Start"; if(x.feita_em&&(x.ordem===3||(curto&&x.ordem===2)))c2[x.conversation_id]=true; });
       var mm=await sb.from("mentorados").select("source_conversation_id,instagram").in("source_conversation_id",ids);
       (mm.data||[]).forEach(function(m){ if(m.source_conversation_id&&m.instagram)igm[m.source_conversation_id]=m.instagram; });
       var rs=await sb.from("entrega_calls_resumo").select("conversation_id,status,itens_total,itens_feitos").in("conversation_id",ids);
-      (rs.data||[]).forEach(function(x){ var e=ent[x.conversation_id]||(ent[x.conversation_id]={feitas:0,itot:0,ifeito:0}); if(x.status==="feita")e.feitas++; e.itot+=Number(x.itens_total)||0; e.ifeito+=Number(x.itens_feitos)||0; });
+      (rs.data||[]).forEach(function(x){ var e=ent[x.conversation_id]||(ent[x.conversation_id]={feitas:0,total:0,itot:0,ifeito:0}); e.total++; if(x.status==="feita")e.feitas++; e.itot+=Number(x.itens_total)||0; e.ifeito+=Number(x.itens_feitos)||0; });
     } }catch(e){}
     setRows(convs.map(function(c){ return {
       id:c.id,
@@ -3518,7 +3521,7 @@ function ClientesEntregaView({modo,onToast}){
       nicho:c.briefing_nicho||"",
       objetivo:c.briefing_objetivo||"",
       call2:!!c2[c.id],
-      ent:ent[c.id]||{feitas:0,itot:0,ifeito:0}
+      ent:ent[c.id]||{feitas:0,total:0,itot:0,ifeito:0}
     }; }));
   },[]);
   useEffect(function(){load();},[load]);
@@ -3532,10 +3535,10 @@ function ClientesEntregaView({modo,onToast}){
       t?(ehIg?h("a",{href:"https://instagram.com/"+igClean(t),target:"_blank",rel:"noopener",onClick:function(e){e.stopPropagation();},style:{color:"var(--link)",fontWeight:600,textDecoration:"none",wordBreak:"break-word"}},"@"+igClean(t)):h("span",{style:{color:"var(--ink)",wordBreak:"break-word"}},t))
        :h("span",{style:{color:"var(--muted)"}},"—"));
   };
-  var vazio=modo==="execucao"?"Nenhum cliente em execução ainda — eles entram aqui quando a Call 2 é marcada como feita.":"Nenhum cliente em onboarding no momento.";
+  var vazio=modo==="execucao"?"Nenhum cliente em execução ainda — eles entram aqui quando o funil fica pronto (Call 3 feita; na Ativação/Start, a Call 2).":"Nenhum cliente em onboarding no momento.";
   return h(Fr,null,
     h("div",{style:{padding:"4px 20px 0",fontSize:12.5,color:"var(--muted)"}},
-      modo==="execucao"?"Clientes que já passaram da Call 2 — em execução. ":"Clientes da venda até o fim da Call 2 — em onboarding. ",
+      modo==="execucao"?"Clientes com o funil pronto — em execução. ":"Clientes da venda até o funil pronto — em onboarding. ",
       h("b",null,vis.length+" cliente(s)"),". ",h("span",{style:{color:"var(--link)",fontWeight:700}},"Clique num cliente pra confirmar a call e marcar os entregáveis.")),
     vis.length===0
       ? h("div",{className:"empty",style:{padding:"28px 20px",color:"var(--muted)"}},vazio)
@@ -3547,19 +3550,172 @@ function ClientesEntregaView({modo,onToast}){
             campo("Instagram",x.instagram,true),
             campo("Nicho",x.nicho),
             campo("Objetivo",x.objetivo),
-            h("div",{style:{marginTop:9,paddingTop:8,borderTop:"1px solid var(--line)",fontSize:11.5,color:"var(--muted)",fontWeight:700}},"✅ calls "+x.ent.feitas+"/3 · entregáveis "+x.ent.ifeito+"/"+x.ent.itot)
+            h("div",{style:{marginTop:9,paddingTop:8,borderTop:"1px solid var(--line)",fontSize:11.5,color:"var(--muted)",fontWeight:700}},"✅ calls "+x.ent.feitas+"/"+x.ent.total+" · entregáveis "+x.ent.ifeito+"/"+x.ent.itot)
           ); })
         ),
     sel&&h(PainelEntrega,{conv:sel.id,nome:sel.nome,meuNome:meuNome,onToast:onToast,onClose:function(){setSel(null);},onChange:load})
   );
 }
+/* ===== 🎯 GESTÃO da entrega (Rafael, head de entrega) — 02/12/2026 =====
+   Fonte: rpc gestao_painel() (fase atual, posição de ontem, 7 dias, alertas por cliente).
+   Gerenciado = funil gerenciado pela Reino (assessoria): o Pedro lança a posição diária da campanha
+   (tabela campanha_posicao) e a cobrança automática no WhatsApp cobra quem não lançou. */
+var GESTAO_ST={verde:["#16A34A","🟢 No ritmo"],amarelo:["#D97706","🟡 Atenção"],vermelho:["#DC2626","🔴 Problema"]};
+function gNum(v,dec){ var n=Number(v); if(v===null||v===undefined||v===""||isNaN(n))return "—"; return n.toLocaleString("pt-BR",{minimumFractionDigits:dec||0,maximumFractionDigits:dec||0}); }
+function gBRL(v){ var n=Number(v); if(v===null||v===undefined||v===""||isNaN(n))return "—"; return "R$ "+n.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function gOntem(){ var d=new Date(Date.now()-3*3600000-86400000); return d.toISOString().slice(0,10); }
+
+function PosicaoModal({cliente,meuNome,onClose,onToast,onSaved}){
+  const [f,setF]=useState({data:gOntem(),gasto:"",leads:"",agendamentos:"",calls_feitas:"",vendas:"",faturamento:"",status:"",comentario:"",proximo_passo:""});
+  const [hist,setHist]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const carregaHist=useCallback(async function(){ var r=await sb.from("campanha_posicao").select("*").eq("conversation_id",cliente.id).order("data",{ascending:false}).limit(14); setHist(r.data||[]); },[cliente.id]);
+  useEffect(function(){ carregaHist(); },[carregaHist]);
+  useEffect(function(){ if(!hist)return; var x=hist.find(function(p){return p.data===f.data;});
+    var v=function(k){ return x&&x[k]!==null&&x[k]!==undefined?x[k]:""; };
+    setF(function(o){ return Object.assign({},o,{gasto:v("gasto"),leads:v("leads"),agendamentos:v("agendamentos"),calls_feitas:v("calls_feitas"),vendas:v("vendas"),faturamento:v("faturamento"),status:v("status"),comentario:v("comentario"),proximo_passo:v("proximo_passo")}); });
+  },[hist,f.data]);
+  var set=function(k){ return function(e){ var v=e.target.value; setF(function(o){ var n=Object.assign({},o); n[k]=v; return n; }); }; };
+  var num=function(v,int){ if(v===""||v===null||v===undefined)return null; var n=Number(String(v).replace(",",".")); if(isNaN(n))return null; return int?Math.round(n):n; };
+  async function salvar(){
+    if(!f.data)return onToast("Informe a data.");
+    if(!f.status)return onToast("Escolha o status (verde, amarelo ou vermelho).");
+    setBusy(true);
+    var row={conversation_id:cliente.id,data:f.data,gasto:num(f.gasto),leads:num(f.leads,1),agendamentos:num(f.agendamentos,1),calls_feitas:num(f.calls_feitas,1),vendas:num(f.vendas,1),faturamento:num(f.faturamento),status:f.status,comentario:f.comentario.trim()||null,proximo_passo:f.proximo_passo.trim()||null,reportado_por:meuNome,atualizado_em:new Date().toISOString()};
+    var r=await sb.from("campanha_posicao").upsert([row],{onConflict:"conversation_id,data"});
+    setBusy(false);
+    if(r.error)return onToast("Erro: "+r.error.message);
+    onToast("Posição de "+fmtDateBR(f.data)+" salva ✓"); onSaved&&onSaved(); onClose();
+  }
+  var campo=function(lbl,k,ph,tipo){ return h("div",{className:"field",style:{marginBottom:8}},h("label",null,lbl),h("input",{type:tipo||"text",inputMode:tipo?undefined:"decimal",value:f[k],placeholder:ph||"",onChange:set(k)})); };
+  return h("div",{className:"overlay",onClick:onClose},
+    h("div",{className:"modal",style:{maxWidth:560},onClick:function(e){e.stopPropagation();}},
+      h("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}},
+        h("h3",{style:{margin:0}},"📊 Posição · "+cliente.nome),
+        h("button",{className:"btn ghost sm",onClick:onClose},"Fechar")),
+      h("div",{style:{fontSize:12,color:"var(--muted)",margin:"4px 0 12px"}},"Números do dia na campanha do cliente. Se já existir posição nessa data, ela é atualizada."),
+      campo("Data","data",null,"date"),
+      h("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8}},
+        campo("Gasto (R$)","gasto","0,00"), campo("Leads","leads","0"), campo("Agendamentos","agendamentos","0"),
+        campo("Calls feitas","calls_feitas","0"), campo("Vendas","vendas","0"), campo("Faturamento (R$)","faturamento","0,00")),
+      h("div",{className:"field",style:{marginBottom:8}},h("label",null,"Status da campanha"),
+        h("div",{style:{display:"flex",gap:6,flexWrap:"wrap"}},
+          ["verde","amarelo","vermelho"].map(function(s){ var on=f.status===s; return h("button",{key:s,type:"button",className:"btn sm",onClick:function(){setF(function(o){return Object.assign({},o,{status:s});});},
+            style:{background:on?GESTAO_ST[s][0]:"transparent",color:on?"#fff":"var(--ink)",border:"1px solid "+GESTAO_ST[s][0]}},GESTAO_ST[s][1]); }))),
+      h("div",{className:"field",style:{marginBottom:8}},h("label",null,"O que aconteceu"),h("textarea",{rows:2,value:f.comentario,onChange:set("comentario"),placeholder:"Ex.: CPL subiu, criativo 3 cansou"})),
+      h("div",{className:"field",style:{marginBottom:8}},h("label",null,"Próximo passo"),h("textarea",{rows:2,value:f.proximo_passo,onChange:set("proximo_passo"),placeholder:"Ex.: subir 2 criativos novos amanhã"})),
+      h("div",{style:{display:"flex",justifyContent:"flex-end",gap:8,marginTop:4}},
+        h("button",{className:"btn ghost",onClick:onClose},"Cancelar"),
+        h("button",{className:"btn gold",disabled:busy,onClick:salvar},busy?"Salvando...":"Salvar posição")),
+      h("div",{style:{marginTop:16,borderTop:"1px solid var(--line)",paddingTop:10}},
+        h("div",{style:{fontSize:12,fontWeight:800,color:"var(--muted)",marginBottom:6}},"Últimos dias"),
+        hist===null?h("div",{className:"spin"}):hist.length===0?h("div",{style:{fontSize:12,color:"var(--muted)"}},"Nenhuma posição lançada ainda."):
+        h("div",{style:{overflowX:"auto"}},h("table",{style:{width:"100%",fontSize:12,borderCollapse:"collapse"}},
+          h("thead",null,h("tr",{style:{color:"var(--muted)",textAlign:"left"}},["Dia","","Gasto","Leads","Agend.","Calls","Vendas"].map(function(t,i){return h("th",{key:i,style:{padding:"3px 4px"}},t);}))),
+          h("tbody",null,hist.map(function(p){ return h("tr",{key:p.id,style:{borderTop:"1px solid var(--line)",cursor:"pointer"},title:(p.comentario||"")+(p.proximo_passo?" → "+p.proximo_passo:""),onClick:function(){setF(function(o){return Object.assign({},o,{data:p.data});});}},
+            h("td",{style:{padding:"4px"}},fmtDateBR(p.data)),
+            h("td",null,p.status?h("span",{style:{display:"inline-block",width:9,height:9,borderRadius:"50%",background:GESTAO_ST[p.status][0]}}):""),
+            h("td",null,gBRL(p.gasto)),h("td",null,gNum(p.leads)),h("td",null,gNum(p.agendamentos)),h("td",null,gNum(p.calls_feitas)),h("td",null,gNum(p.vendas))); }))))
+      )
+    )
+  );
+}
+
+function MetasModal({cliente,onClose,onToast,onSaved}){
+  const [f,setF]=useState({gerenciado:!!cliente.gerenciado,meta:cliente.meta_agendamentos_semana==null?"":cliente.meta_agendamentos_semana,cpl:cliente.cpl_alvo==null?"":cliente.cpl_alvo,orc:cliente.orcamento_diario==null?"":cliente.orcamento_diario,obs:cliente.obs||""});
+  const [busy,setBusy]=useState(false);
+  var num=function(v,int){ if(v===""||v===null)return null; var n=Number(String(v).replace(",",".")); if(isNaN(n))return null; return int?Math.round(n):n; };
+  async function salvar(){ setBusy(true);
+    var r=await sb.from("entrega_gestao").upsert([{conversation_id:cliente.id,gerenciado:f.gerenciado,meta_agendamentos_semana:num(f.meta,1),cpl_alvo:num(f.cpl),orcamento_diario:num(f.orc),obs:f.obs.trim()||null,atualizado_em:new Date().toISOString()}],{onConflict:"conversation_id"});
+    setBusy(false); if(r.error)return onToast("Erro: "+r.error.message); onToast("Salvo ✓"); onSaved&&onSaved(); onClose(); }
+  var set=function(k){ return function(e){ var v=e.target.value; setF(function(o){var n=Object.assign({},o); n[k]=v; return n;}); }; };
+  return h("div",{className:"overlay",onClick:onClose},
+    h("div",{className:"modal",style:{maxWidth:460},onClick:function(e){e.stopPropagation();}},
+      h("h3",{style:{marginTop:0}},"⚙️ Gestão · "+cliente.nome),
+      h("label",{style:{display:"flex",gap:8,alignItems:"center",fontSize:13.5,fontWeight:700,margin:"6px 0 14px",cursor:"pointer"}},
+        h("input",{type:"checkbox",checked:f.gerenciado,onChange:function(e){var v=e.target.checked; setF(function(o){return Object.assign({},o,{gerenciado:v});});}}),
+        "Funil gerenciado pela Reino (assessoria) — entra na cobrança diária"),
+      h("div",{style:{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8}},
+        h("div",{className:"field"},h("label",null,"Meta agend./semana"),h("input",{inputMode:"numeric",value:f.meta,onChange:set("meta")})),
+        h("div",{className:"field"},h("label",null,"CPL alvo (R$)"),h("input",{inputMode:"decimal",value:f.cpl,onChange:set("cpl")})),
+        h("div",{className:"field"},h("label",null,"Orçamento/dia (R$)"),h("input",{inputMode:"decimal",value:f.orc,onChange:set("orc")}))),
+      h("div",{className:"field"},h("label",null,"Observações"),h("textarea",{rows:2,value:f.obs,onChange:set("obs")})),
+      h("div",{style:{display:"flex",justifyContent:"flex-end",gap:8}},
+        h("button",{className:"btn ghost",onClick:onClose},"Cancelar"),
+        h("button",{className:"btn gold",disabled:busy,onClick:salvar},busy?"Salvando...":"Salvar"))
+    )
+  );
+}
+
+function GestaoView({onToast}){
+  const [rows,setRows]=useState(null);
+  const [erro,setErro]=useState(null);
+  const [filtro,setFiltro]=useState(function(){ return lerPref("reino_gestao_filtro",["gerenciados","alerta","todos"],"gerenciados"); });
+  const [posSel,setPosSel]=useState(null),[metaSel,setMetaSel]=useState(null),[jorSel,setJorSel]=useState(null);
+  const [meuNome,setMeuNome]=useState("time");
+  useEffect(function(){ (async function(){ try{ var s=await sb.auth.getSession(); var uid=s&&s.data&&s.data.session&&s.data.session.user&&s.data.session.user.id; if(uid){ var m=await sb.from("team_members").select("full_name").eq("id",uid).maybeSingle(); if(m.data&&m.data.full_name)setMeuNome(m.data.full_name); } }catch(e){} })(); },[]);
+  const load=useCallback(async function(){ var r=await sb.rpc("gestao_painel"); if(r.error){ setErro(r.error.message); setRows([]); return; } setErro(null); setRows(r.data||[]); },[]);
+  useEffect(function(){ load(); },[load]);
+  if(rows===null)return h("div",{className:"center",style:{height:"40vh"}},h("div",{className:"spin"}));
+  var ger=rows.filter(function(x){return x.gerenciado;});
+  var comOntem=ger.filter(function(x){return x.tem_ontem;}).length;
+  var comAlerta=rows.filter(function(x){return (x.alertas||[]).length>0;});
+  var vis=filtro==="gerenciados"?ger:filtro==="alerta"?comAlerta:rows;
+  var chip=function(k,l){ return h("button",{key:k,className:"subtab"+(filtro===k?" active":""),onClick:function(){setFiltro(k); gravarPref("reino_gestao_filtro",k);}},l); };
+  var kpi=function(l,v,cor){ return h("div",{style:{background:"var(--card)",border:"1px solid var(--line)",borderRadius:12,padding:"10px 14px",minWidth:130}},
+    h("div",{style:{fontSize:11,color:"var(--muted)",fontWeight:700,textTransform:"uppercase",letterSpacing:.3}},l),
+    h("div",{style:{fontSize:20,fontWeight:800,color:cor||"var(--ink)",marginTop:2}},v)); };
+  var stat=function(l,v){ return h("div",{style:{minWidth:0}},h("div",{style:{fontSize:10,color:"var(--muted)",fontWeight:700}},l),h("div",{style:{fontSize:13,fontWeight:800}},v)); };
+  return h(Fr,null,
+    h("div",{style:{padding:"4px 20px 0",fontSize:12.5,color:"var(--muted)"}},"Onde está cada cliente e como estão as campanhas. O Pedro lança a posição do dia; a cobrança no WhatsApp sai seg–sex (Pedro 10h e 15h, Rafael 11h30)."),
+    erro&&h("div",{style:{margin:"10px 20px",padding:10,borderRadius:10,background:"#FEF2F2",color:"#B91C1C",fontSize:12.5}},"Erro ao carregar: "+erro),
+    h("div",{style:{display:"flex",gap:10,flexWrap:"wrap",padding:"12px 20px 4px"}},
+      kpi("Gerenciados",ger.length),
+      kpi("Posição de ontem",comOntem+" / "+ger.length,comOntem<ger.length?"#D97706":"#16A34A"),
+      kpi("Com alerta",comAlerta.length,comAlerta.length?"#DC2626":"#16A34A"),
+      kpi("Clientes na entrega",rows.length)),
+    h("div",{style:{display:"flex",gap:6,flexWrap:"wrap",padding:"8px 20px 2px"}},
+      chip("gerenciados","🎯 Gerenciados (assessoria)"),chip("alerta","⚠️ Com alerta"),chip("todos","Todos os clientes")),
+    vis.length===0
+      ? h("div",{className:"empty",style:{padding:"28px 20px",color:"var(--muted)"}},filtro==="gerenciados"?"Nenhum cliente marcado como gerenciado. Em \"Todos os clientes\", abra ⚙️ Gestão no cliente e marque.":"Nada por aqui. ✅")
+      : h("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(300px,1fr))",gap:12,padding:"12px 20px 28px"}},
+        vis.map(function(x){
+          var ca=x.call_atual; var d7=x.d7||{}; var up=x.ult_posicao; var al=x.alertas||[];
+          var fase=ca?("Call "+ca.ordem+" · "+ca.titulo+" · "+(ca.status==="agendada"&&ca.inicio?"agendada "+fmtDateBR(ca.inicio):ca.status==="confirmar"?"confirmar se aconteceu":"a agendar")+" · com "+ca.responsavel):"Todas as calls feitas ✅";
+          return h("div",{key:x.id,style:{background:"var(--card)",border:"1px solid "+(al.length?"#FCA5A5":"var(--line)"),borderRadius:14,padding:"13px 15px",display:"flex",flexDirection:"column",gap:8}},
+            h("div",{style:{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}},
+              h("div",{style:{fontWeight:800,fontSize:14.5,minWidth:0,wordBreak:"break-word"}},x.nome),
+              h("span",{style:{fontSize:10.5,fontWeight:800,textTransform:"uppercase",color:"var(--link)",background:"var(--bg)",border:"1px solid var(--line)",borderRadius:999,padding:"3px 9px",whiteSpace:"nowrap"}},x.produto+(x.gerenciado?" · 🎯":""))),
+            h("div",{style:{fontSize:12,color:"var(--ink)"}},h("b",null,"Fase: "),fase,h("span",{style:{color:"var(--muted)"}}," ("+(x.calls_feitas||0)+"/"+(x.calls_total||0)+" calls)")),
+            x.gerenciado&&h(Fr,null,
+              h("div",{style:{fontSize:12,fontWeight:700,color:x.tem_ontem?"#16A34A":"#D97706"}},x.tem_ontem?"✅ Posição de ontem lançada":"⚠️ Sem posição de ontem"),
+              h("div",{style:{display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:6,background:"var(--bg)",borderRadius:10,padding:"8px 10px"}},
+                stat("Gasto 7d",gBRL(d7.gasto)),stat("Leads",gNum(d7.leads)),stat("Agend.",gNum(d7.agendamentos)+(x.meta_agendamentos_semana?"/"+x.meta_agendamentos_semana:"")),stat("CPL",gBRL(d7.cpl)),stat("Custo/agend.",gBRL(d7.cpa))),
+              up&&h("div",{style:{fontSize:12,color:"var(--muted)"}},
+                up.status&&h("span",{style:{color:GESTAO_ST[up.status][0],fontWeight:800}},GESTAO_ST[up.status][1]+" "),
+                "em "+fmtDateBR(up.data)+(up.reportado_por?" por "+up.reportado_por:""),
+                up.proximo_passo&&h("div",{style:{color:"var(--ink)",marginTop:2}},"→ "+up.proximo_passo))),
+            al.length>0&&h("div",{style:{fontSize:11.5,color:"#B91C1C",fontWeight:700,lineHeight:1.5}},al.map(function(a,i){return h("div",{key:i},"⚠️ "+a);})),
+            h("div",{style:{display:"flex",gap:6,flexWrap:"wrap",marginTop:"auto"}},
+              x.gerenciado&&h("button",{className:"btn gold sm",onClick:function(){setPosSel(x);}},"📊 Lançar posição"),
+              h("button",{className:"btn ghost sm",onClick:function(){setJorSel(x);}},"📋 Jornada"),
+              h("button",{className:"btn ghost sm",onClick:function(){setMetaSel(x);}},"⚙️ Gestão"))
+          );
+        })),
+    posSel&&h(PosicaoModal,{cliente:posSel,meuNome:meuNome,onClose:function(){setPosSel(null);},onToast:onToast,onSaved:load}),
+    metaSel&&h(MetasModal,{cliente:metaSel,onClose:function(){setMetaSel(null);},onToast:onToast,onSaved:load}),
+    jorSel&&h(PainelEntrega,{conv:jorSel.id,nome:jorSel.nome,meuNome:meuNome,onToast:onToast,onClose:function(){setJorSel(null);},onChange:load})
+  );
+}
+
 function ClientesView({search,onToast,isAdmin,isGestor}){
-  var OPTS=[["onboarding","🚀 Onboarding"],["execucao","⚡ Execução"],["jornada","🧭 Jornada"],["trafego","📣 Tráfego"],["cs","💳 CS / Pagamentos"]];
+  var OPTS=[["gestao","🎯 Gestão"],["onboarding","🚀 Onboarding"],["execucao","⚡ Execução"],["jornada","🧭 Jornada"],["trafego","📣 Tráfego"],["cs","💳 CS / Pagamentos"]];
   if(isGestor) OPTS=OPTS.filter(function(o){ return o[0]!=="trafego"&&o[0]!=="cs"; });
-  const [aba,setAba]=useState(function(){ return lerPref("reino_clientes_aba",OPTS.map(function(o){return o[0];}),"onboarding"); });
+  const [aba,setAba]=useState(function(){ return lerPref("reino_clientes_aba",OPTS.map(function(o){return o[0];}),"gestao"); });
   return h(Fr,null,
     h("div",{className:"subtabs"},
       OPTS.map(function(o){ return h("button",{key:o[0],className:"subtab"+(aba===o[0]?" active":""),onClick:function(){ setAba(o[0]); gravarPref("reino_clientes_aba",o[0]); }},o[1]); })),
+    aba==="gestao"&&h(GestaoView,{onToast:onToast}),
     aba==="onboarding"&&h(ClientesEntregaView,{key:"onb",modo:"onboarding",onToast:onToast}),
     aba==="execucao"&&h(ClientesEntregaView,{key:"exe",modo:"execucao",onToast:onToast}),
     aba==="jornada"&&h(OnboardingView,{onToast:onToast}),
