@@ -3859,10 +3859,17 @@ function ClientesView({search,onToast,isAdmin,isGestor}){
   );
 }
 
+/* ===================== LINKS DIRETOS (02/12/2026) =====
+   reino-crm.pages.dev/#gestao  -> Clientes > 🎯 Gestão clientes
+   reino-crm.pages.dev/#time    -> Clientes > 👥 Gestão time · tarefas
+   também #jornada, #onboarding, #execucao, #cs */
+function deepLinkAba(){ var h=(location.hash||"").replace(/^#\/?/,"").toLowerCase(); return ["gestao","time","jornada","onboarding","execucao","cs","trafego"].indexOf(h)>=0?h:null; }
+(function(){ var a=deepLinkAba(); if(a){ try{ localStorage.setItem("reino_ws","gestao"); localStorage.setItem("reino_clientes_aba",a); }catch(e){} } })();
+try{ window.addEventListener("hashchange",function(){ if(deepLinkAba()) location.reload(); }); }catch(e){}
 /* ===================== APP ===================== */
 function Shell({session}){
   const [ws,setWs]=useState(function(){ try{return localStorage.getItem("reino_ws")||"comercial";}catch(e){return "comercial";} });
-  const [tab,setTab]=useState(function(){ var w; try{w=localStorage.getItem("reino_ws")||"comercial";}catch(e){w="comercial";} return w==="gestao"?"rotina":"painel"; });
+  const [tab,setTab]=useState(function(){ if(deepLinkAba())return "clientes"; var w; try{w=localStorage.getItem("reino_ws")||"comercial";}catch(e){w="comercial";} return w==="gestao"?"rotina":"painel"; });
   const [sub,setSub]=useState("inbox");
   const [search,setSearch]=useState(""),[toast,setToast]=useState(null);
   const [showStages,setShowStages]=useState(false);
