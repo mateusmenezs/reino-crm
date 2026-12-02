@@ -180,6 +180,28 @@
   }
 </style>
 <link rel="stylesheet" href="ux-v2.css" />
+<style>
+/* Login redesenhado (02/12/2026): sempre escuro e com contraste alto, independe do tema claro/escuro */
+.login{min-height:100vh;height:auto!important;padding:24px 16px;background:radial-gradient(120% 80% at 50% 0%,rgba(226,27,45,.22) 0,rgba(226,27,45,0) 55%),#0B0B0B!important}
+.login .box{width:100%;max-width:400px!important;background:#151515!important;border:1px solid #2A2A2A!important;border-radius:22px!important;padding:36px 30px 30px!important;box-shadow:0 30px 80px rgba(0,0,0,.55)!important}
+.login .box:before{color:#A3A3A3!important;font-size:10.5px!important;margin-bottom:18px!important;padding-left:22px!important;background:linear-gradient(#E21B2D,#E21B2D) left center/14px 2px no-repeat!important}
+.login h1{font-size:34px!important;line-height:1.05;letter-spacing:-.02em;font-weight:800;color:#FFFFFF!important;margin-bottom:8px!important}
+.login h1 b{color:#E21B2D!important}
+.login p{font-size:15px!important;color:#C9C9C9!important;margin-bottom:26px!important}
+.login label{display:block;font-size:12.5px;font-weight:700;color:#E5E5E5;margin:0 0 7px 2px}
+.login input{background:#0A0A0A!important;color:#FFFFFF!important;border:1.5px solid #3A3A3A!important;border-radius:12px!important;padding:15px 16px!important;font-size:16px!important;margin-bottom:16px!important}
+.login input::placeholder{color:#6B6B6B}
+.login input:focus{border-color:#E21B2D!important;box-shadow:0 0 0 4px rgba(226,27,45,.22)!important}
+.login .pw{position:relative}
+.login .pw input{padding-right:78px!important}
+.login .pw .ver{position:absolute;right:8px;top:9px;background:transparent!important;color:#BDBDBD!important;font-size:13px!important;font-weight:700;padding:8px 10px!important;width:auto!important;border-radius:8px!important}
+.login .pw .ver:hover{color:#FFFFFF!important;background:#222!important}
+.login button.entrar{margin-top:6px;padding:15px!important;border-radius:12px!important;font-size:16px!important;font-weight:800!important;background:#E21B2D!important;color:#FFF!important;box-shadow:0 10px 28px rgba(226,27,45,.35)}
+.login button.entrar:hover{background:#C8101F!important}
+.login button.entrar:disabled{opacity:.7}
+.login .err{background:rgba(220,38,38,.12);border:1px solid rgba(220,38,38,.45);color:#FCA5A5!important;border-radius:10px;padding:10px 12px;font-size:13.5px!important;margin-bottom:16px!important}
+.login .rodape{margin-top:20px;text-align:center;font-size:12px;color:#8A8A8A}
+</style>
 </head>
 <body>
 <div id="root"><div style="display:grid;place-items:center;height:100vh;font-family:sans-serif;color:#6B7280">Carregando o CRM…</div></div>
@@ -284,7 +306,7 @@ function brl(v){ if(v===null||v===undefined||v==="") return ""; const n=Number(v
 
 /* ===================== LOGIN ===================== */
 function Login(){
-  const [email,setEmail]=useState(""),[pw,setPw]=useState(""),[err,setErr]=useState(""),[load,setLoad]=useState(false);
+  const [email,setEmail]=useState(""),[pw,setPw]=useState(""),[err,setErr]=useState(""),[load,setLoad]=useState(false),[ver,setVer]=useState(false);
   const go=async()=>{ setErr("");setLoad(true);
     const {error}=await sb.auth.signInWithPassword({email:email.trim(),password:pw});
     if(error)setErr("E-mail ou senha incorretos."); setLoad(false); };
@@ -293,9 +315,14 @@ function Login(){
       h("h1",null,"Reino ",h("b",null,"CRM")),
       h("p",null,"Entre com sua conta do time."),
       err&&h("div",{className:"err"},err),
-      h("input",{placeholder:"E-mail",value:email,onChange:e=>setEmail(e.target.value),onKeyDown:e=>e.key==='Enter'&&go()}),
-      h("input",{placeholder:"Senha",type:"password",value:pw,onChange:e=>setPw(e.target.value),onKeyDown:e=>e.key==='Enter'&&go()}),
-      h("button",{onClick:go,disabled:load}, load?"Entrando...":"Entrar")
+      h("label",{htmlFor:"lg-email"},"E-mail"),
+      h("input",{id:"lg-email",type:"email",inputMode:"email",autoComplete:"username",autoCapitalize:"none",placeholder:"voce@empresa.com",value:email,onChange:e=>setEmail(e.target.value),onKeyDown:e=>e.key==='Enter'&&go()}),
+      h("label",{htmlFor:"lg-senha"},"Senha"),
+      h("div",{className:"pw"},
+        h("input",{id:"lg-senha",placeholder:"Sua senha",type:ver?"text":"password",autoComplete:"current-password",value:pw,onChange:e=>setPw(e.target.value),onKeyDown:e=>e.key==='Enter'&&go()}),
+        h("button",{type:"button",className:"ver",onClick:()=>setVer(!ver)},ver?"ocultar":"mostrar")),
+      h("button",{className:"entrar",onClick:go,disabled:load}, load?"Entrando...":"Entrar"),
+      h("div",{className:"rodape"},"Acesso restrito ao time Reino")
     )
   );
 }
