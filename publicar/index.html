@@ -2442,14 +2442,16 @@ function ClienteFicha({conv,onToast}){
       novo.tipo==="acesso"&&h("div",{style:{fontSize:11.5,color:"var(--muted)",marginTop:6}},"Guarde aqui só o link e quem tem o acesso (ex.: \"BM — Pedro é admin\"). Senha não: use o gerenciador de senhas.")),
     h("div",{style:card},
       h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center"}},h3("Briefing"),
-        h("button",{className:"btn ghost sm",onClick:function(){setEditBrief(!editBrief);}},editBrief?"Cancelar":(f.briefing_texto?"✏️ Editar anotações":(b?"✏️ Anotar":"✏️ Escrever briefing")))),
+        h("button",{className:"btn ghost sm",onClick:function(){setEditBrief(!editBrief);}},editBrief?"Cancelar":(f.briefing_texto?"✏️ Editar resumo":"✏️ Escrever resumo"))),
+      (f.briefing_texto&&!editBrief)&&h("div",{style:{fontSize:13.5,whiteSpace:"pre-wrap",lineHeight:1.55,marginBottom:14}},f.briefing_texto),
+      editBrief&&h("div",{style:{marginBottom:14}},h("textarea",{rows:10,value:brief,onChange:function(e){setBrief(e.target.value);},placeholder:"Resumo do cliente: negócio, oferta, ticket, público, números, meta, gargalo, combinados…",style:Object.assign({},inp,{width:"100%"})}),
+        h("button",{className:"btn gold",style:{marginTop:8},onClick:salvarBrief},"Salvar")),
+      b&&h("div",{style:{fontSize:12,fontWeight:800,color:"var(--muted)",margin:"4px 0 8px",paddingTop:f.briefing_texto?10:0,borderTop:f.briefing_texto?"1px solid var(--line)":"none"}},"Respostas do onboarding"),
       b?h("div",{style:{display:"grid",gridTemplateColumns:"minmax(120px,170px) 1fr",gap:"6px 12px",fontSize:13.5}},
           Object.keys(b).filter(function(k){ return b[k]!==null&&b[k]!==""&&typeof b[k]!=="object"; }).map(function(k){ return [h("div",{key:k+"l",style:{color:"var(--muted)",fontWeight:700}},BRIEF_ROT[k]||k.replace(/_/g," ")),h("div",{key:k+"v",style:{whiteSpace:"pre-wrap"}},String(b[k]))]; }))
-        :h("div",{style:{fontSize:13,color:"var(--muted)"}},"O cliente ainda não preencheu o briefing do onboarding."),
+        :h("div",{style:{fontSize:13,color:"var(--muted)"}},"O cliente ainda não preencheu o formulário de briefing do onboarding."),
       f.briefing_ok_em&&h("div",{style:{fontSize:11.5,color:"var(--muted)",marginTop:8}},"Preenchido em "+fmtDateBR(String(f.briefing_ok_em).slice(0,10))),
-      (f.briefing_texto&&!editBrief)&&h("div",{style:{marginTop:12,paddingTop:10,borderTop:"1px solid var(--line)",fontSize:13.5,whiteSpace:"pre-wrap"}},h("b",null,"Anotações do time: "),f.briefing_texto),
-      editBrief&&h("div",{style:{marginTop:10}},h("textarea",{rows:6,value:brief,onChange:function(e){setBrief(e.target.value);},placeholder:"Contexto do cliente, combinados, oferta, público, o que funcionou…",style:Object.assign({},inp,{width:"100%"})}),
-        h("button",{className:"btn gold",style:{marginTop:8},onClick:salvarBrief},"Salvar"))),
+      ),
     f.diagnostico&&h("div",{style:card},h3("Diagnóstico"),h("div",{style:{fontSize:13.5,whiteSpace:"pre-wrap",lineHeight:1.5}},f.diagnostico))
   );
 }
