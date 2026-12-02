@@ -1,0 +1,5 @@
+-- 02/12/2026 (aplicado direto no banco): semana automática + ficha do cliente.
+-- tarefa_padroes (atividades padrão), tarefas_avulsas.{padrao_id,arquivada,semana,feito_em,conversation_id},
+-- gerar_semana() (cron seg 9h UTC), arquivar_semana() (cron sáb 3h UTC),
+-- cliente_links (materiais/acessos/checklist), entrega_gestao.briefing_texto, cliente_ficha(uuid).
+-- Ver o histórico da conversa/commit para o SQL completo de cada função.

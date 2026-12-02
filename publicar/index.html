@@ -2278,6 +2278,7 @@ function GestaoShell({session,onToast,isGestor,isAdmin,quadros,reloadQuadros}){
   if(sel.t==="clientes") corpo=h(GestaoView,{onToast:onToast});
   else if(sel.t==="historico") corpo=h(HistoricoView,{onToast:onToast,isGestor:isGestor});
   else if(sel.t==="padroes") corpo=h(PadroesView,{onToast:onToast,isGestor:isGestor});
+  else if(sel.t==="cliente") corpo=h(ClienteGestao,{key:"cli"+sel.id,sel:sel,onToast:onToast,isGestor:isGestor});
   else if(sel.t==="quadro") corpo=h(QuadroView,{key:"q"+sel.id,quadroId:sel.id,session:session,onToast:onToast,isAdmin:isAdmin,quadros:quadros,reloadQuadros:reloadQuadros});
   else corpo=h(TeamView,{key:sel.t+(sel.id||""),onToast:onToast,isGestor:isGestor,escopo:sel});
   return h("div",{style:{display:"flex",flexDirection:narrow?"column":"row",height:narrow?"auto":"calc(100vh - 72px)",minHeight:0}},
@@ -2391,6 +2392,74 @@ function TeamView({onToast,isGestor,escopo}){
             })));
       }),
     instr&&h(InstrucoesModal,{tarefa:instr.tarefa,tabela:instr.tabela,editable:true,onClose:function(){setInstr(null);load();},onToast:onToast})
+  );
+}
+
+/* Ficha do cliente na Gestão: briefing + links (materiais, acessos, checklist) — 02/12/2026 */
+var LINK_TIPOS=[["material","📁 Materiais feitos"],["acesso","🔑 Acessos"],["checklist","✅ Checklist"],["outro","🔗 Outros"]];
+var BRIEF_ROT={nome:"Nome",empresa:"Empresa / @",nicho:"Nicho",produto:"Produto",publico:"Público",ticket:"Ticket",dor:"Dor",gargalo:"Gargalo",meta:"Meta",fat_meta:"Meta de faturamento",fat_atual:"Faturamento atual",time:"Time",trafego:"Tráfego",site:"Site",instagram:"Instagram",objetivo:"Objetivo"};
+function ClienteFicha({conv,onToast}){
+  const [f,setF]=useState(null),[links,setLinks]=useState([]),[erro,setErro]=useState(null);
+  const [novo,setNovo]=useState({tipo:"material",titulo:"",url:"",obs:""});
+  const [brief,setBrief]=useState(""),[editBrief,setEditBrief]=useState(false);
+  const load=useCallback(async function(){
+    var r=await sb.rpc("cliente_ficha",{p_conv:conv}); if(r.error){ setErro(r.error.message); setF({}); return; }
+    setF(r.data||{}); setBrief((r.data&&r.data.briefing_texto)||"");
+    var l=await sb.from("cliente_links").select("*").eq("conversation_id",conv).order("criado_em"); setLinks(l.data||[]);
+  },[conv]);
+  useEffect(function(){load();},[load]);
+  if(!f)return h("div",{className:"center",style:{height:"30vh"}},h("div",{className:"spin"}));
+  async function addLink(){ if(!novo.titulo.trim())return onToast("Dê um nome ao link.");
+    var s=await sb.auth.getSession(); var m=await sb.from("team_members").select("full_name").eq("id",s.data.session.user.id).maybeSingle();
+    var url=novo.url.trim(); if(url&&!/^https?:\/\//i.test(url))url="https://"+url;
+    var r=await sb.from("cliente_links").insert([{conversation_id:conv,tipo:novo.tipo,titulo:novo.titulo.trim(),url:url||null,obs:novo.obs.trim()||null,criado_por:m.data&&m.data.full_name}]);
+    if(r.error)return onToast("Erro: "+r.error.message); setNovo(function(n){return Object.assign({},n,{titulo:"",url:"",obs:""});}); load(); }
+  async function delLink(l){ if(!confirm("Apagar o link \""+l.titulo+"\"?"))return; var r=await sb.from("cliente_links").delete().eq("id",l.id); if(r.error)return onToast("Erro: "+r.error.message); load(); }
+  async function salvarBrief(){ var r=await sb.from("entrega_gestao").upsert([{conversation_id:conv,briefing_texto:brief.trim()||null,atualizado_em:new Date().toISOString()}],{onConflict:"conversation_id"}); if(r.error)return onToast("Erro: "+r.error.message); setEditBrief(false); onToast("Briefing salvo ✓"); load(); }
+  var card={background:"var(--card)",border:"1px solid var(--line)",borderRadius:12,padding:"14px 16px",marginBottom:14};
+  var h3=function(t){ return h("div",{style:{fontSize:12,fontWeight:800,textTransform:"uppercase",letterSpacing:.5,color:"var(--muted)",marginBottom:10}},t); };
+  var lk=function(url,txt){ return url?h("a",{href:url,target:"_blank",rel:"noopener",style:{color:"var(--link)",fontWeight:700,textDecoration:"none",wordBreak:"break-all"}},txt||url):null; };
+  var b=(f.briefing&&typeof f.briefing==="object")?f.briefing:null;
+  var inp={padding:"9px 10px",border:"1px solid var(--line)",borderRadius:9,fontSize:13.5,background:"var(--card)",color:"var(--ink)"};
+  var fixos=[["📂 Pasta do Drive",f.drive],["💬 Grupo do WhatsApp",f.grupo],["✅ Checklist da jornada (cliente)",f.checklist]].filter(function(x){return x[1];});
+  return h("div",null,
+    erro&&h("div",{style:{padding:10,borderRadius:10,background:"#FEF2F2",color:"#B91C1C",fontSize:12.5,marginBottom:12}},"Erro ao carregar: "+erro),
+    h("div",{style:card},
+      h3("Links do cliente"),
+      fixos.map(function(x){ return h("div",{key:x[0],style:{fontSize:13.5,padding:"4px 0"}},x[0]+": ",lk(x[1],"abrir")); }),
+      LINK_TIPOS.map(function(t){ var ls=links.filter(function(l){return l.tipo===t[0];}); if(!ls.length)return null;
+        return h("div",{key:t[0],style:{marginTop:10}},h("div",{style:{fontWeight:800,fontSize:13,marginBottom:4}},t[1]),
+          ls.map(function(l){ return h("div",{key:l.id,style:{display:"flex",gap:8,alignItems:"baseline",fontSize:13.5,padding:"4px 0",borderBottom:"1px solid var(--bg)"}},
+            h("div",{style:{flex:1,minWidth:0}},l.url?lk(l.url,l.titulo):h("b",null,l.titulo),l.obs?h("div",{style:{fontSize:12,color:"var(--muted)"}},l.obs):null),
+            h("span",{style:{fontSize:11,color:"var(--muted)"}},l.criado_por||""),
+            h("button",{className:"out",onClick:function(){delLink(l);}},"🗑")); })); }),
+      h("div",{style:{display:"flex",gap:8,flexWrap:"wrap",marginTop:12}},
+        h("select",{value:novo.tipo,onChange:function(e){var v=e.target.value; setNovo(function(n){return Object.assign({},n,{tipo:v});});},style:inp},LINK_TIPOS.map(function(t){return h("option",{key:t[0],value:t[0]},t[1]);})),
+        h("input",{value:novo.titulo,placeholder:"Nome (ex.: Página de captura, BM, Pixel)",onChange:function(e){var v=e.target.value; setNovo(function(n){return Object.assign({},n,{titulo:v});});},style:Object.assign({},inp,{flex:"1 1 180px"})}),
+        h("input",{value:novo.url,placeholder:"Link",onChange:function(e){var v=e.target.value; setNovo(function(n){return Object.assign({},n,{url:v});});},style:Object.assign({},inp,{flex:"2 1 220px"})}),
+        h("input",{value:novo.obs,placeholder:"Obs. (sem senha)",onChange:function(e){var v=e.target.value; setNovo(function(n){return Object.assign({},n,{obs:v});});},style:Object.assign({},inp,{flex:"1 1 160px"})}),
+        h("button",{className:"btn gold",onClick:addLink},"Adicionar")),
+      novo.tipo==="acesso"&&h("div",{style:{fontSize:11.5,color:"var(--muted)",marginTop:6}},"Guarde aqui só o link e quem tem o acesso (ex.: \"BM — Pedro é admin\"). Senha não: use o gerenciador de senhas.")),
+    h("div",{style:card},
+      h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center"}},h3("Briefing"),
+        h("button",{className:"btn ghost sm",onClick:function(){setEditBrief(!editBrief);}},editBrief?"Cancelar":(f.briefing_texto?"✏️ Editar anotações":(b?"✏️ Anotar":"✏️ Escrever briefing")))),
+      b?h("div",{style:{display:"grid",gridTemplateColumns:"minmax(120px,170px) 1fr",gap:"6px 12px",fontSize:13.5}},
+          Object.keys(b).filter(function(k){ return b[k]!==null&&b[k]!==""&&typeof b[k]!=="object"; }).map(function(k){ return [h("div",{key:k+"l",style:{color:"var(--muted)",fontWeight:700}},BRIEF_ROT[k]||k.replace(/_/g," ")),h("div",{key:k+"v",style:{whiteSpace:"pre-wrap"}},String(b[k]))]; }))
+        :h("div",{style:{fontSize:13,color:"var(--muted)"}},"O cliente ainda não preencheu o briefing do onboarding."),
+      f.briefing_ok_em&&h("div",{style:{fontSize:11.5,color:"var(--muted)",marginTop:8}},"Preenchido em "+fmtDateBR(String(f.briefing_ok_em).slice(0,10))),
+      (f.briefing_texto&&!editBrief)&&h("div",{style:{marginTop:12,paddingTop:10,borderTop:"1px solid var(--line)",fontSize:13.5,whiteSpace:"pre-wrap"}},h("b",null,"Anotações do time: "),f.briefing_texto),
+      editBrief&&h("div",{style:{marginTop:10}},h("textarea",{rows:6,value:brief,onChange:function(e){setBrief(e.target.value);},placeholder:"Contexto do cliente, combinados, oferta, público, o que funcionou…",style:Object.assign({},inp,{width:"100%"})}),
+        h("button",{className:"btn gold",style:{marginTop:8},onClick:salvarBrief},"Salvar"))),
+    f.diagnostico&&h("div",{style:card},h3("Diagnóstico"),h("div",{style:{fontSize:13.5,whiteSpace:"pre-wrap",lineHeight:1.5}},f.diagnostico))
+  );
+}
+function ClienteGestao({sel,onToast,isGestor}){
+  const [aba,setAba]=useState(function(){ return lerPref("reino_cli_aba",["semana","ficha"],"semana"); });
+  var b=function(k,l){ return h("button",{key:k,className:"subtab"+(aba===k?" active":""),onClick:function(){setAba(k); gravarPref("reino_cli_aba",k);}},l); };
+  return h("div",null,
+    h("div",{style:{display:"flex",gap:6,padding:"14px 22px 0"}},b("semana","📅 Tarefas da semana"),b("ficha","🗂 Ficha: briefing e links")),
+    aba==="semana"?h(TeamView,{key:"cs"+sel.id,onToast:onToast,isGestor:isGestor,escopo:sel})
+      :h("div",{style:{padding:"14px 22px 40px",maxWidth:1000}},h("h2",{style:{fontSize:22,marginBottom:12}},sel.nome),h(ClienteFicha,{conv:sel.id,onToast:onToast}))
   );
 }
 
