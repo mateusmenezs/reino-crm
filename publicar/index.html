@@ -2064,9 +2064,11 @@ function TeamPersonCard({m,fixas,avs,doneMap,reload,onToast}){
   const [txt,setTxt]=useState(""),[tipo,setTipo]=useState("fixa"),[instr,setInstr]=useState(null);
   var f=fixas.filter(function(i){return doneMap[i.id];}).length + avs.filter(function(a){return a.done;}).length;
   var tt=fixas.length+avs.length;
+  var nAtras=avs.filter(function(a){return a.dia&&a.dia<hojeStr()&&!a.done;}).length;
   const add=async()=>{ var t=txt.trim(); if(!t)return; setTxt("");
     if(tipo==="fixa"){ var ordem=fixas.reduce(function(mx,x){return Math.max(mx,x.ordem||0);},0)+1; var r=await sb.from("rotina_itens").insert([{user_id:m.id,titulo:t,ordem:ordem}]); if(r.error)return onToast("Erro: "+r.error.message); }
-    else{ var r2=await sb.from("tarefas_avulsas").insert([{user_id:m.id,titulo:t,dia:hojeStr(),done:false}]); if(r2.error)return onToast("Erro: "+r2.error.message); }
+    else{ var meNome=null; try{ var ss=await sb.auth.getSession(); var u=ss.data.session.user.id; var mm=await sb.from("team_members").select("full_name").eq("id",u).maybeSingle(); meNome=mm.data&&mm.data.full_name; }catch(e){}
+      var r2=await sb.from("tarefas_avulsas").insert([{user_id:m.id,titulo:t,dia:hojeStr(),done:false,de_nome:meNome}]); if(r2.error)return onToast("Erro: "+r2.error.message); }
     reload(); };
   const delFixa=async(i)=>{ var r=await sb.from("rotina_itens").delete().eq("id",i.id); if(r.error)onToast("Erro: "+r.error.message); reload(); };
   const delAv=async(a)=>{ await sb.from("tarefas_avulsas").delete().eq("id",a.id); reload(); };
@@ -2079,12 +2081,14 @@ function TeamPersonCard({m,fixas,avs,doneMap,reload,onToast}){
     h("button",{className:"out",onClick:onDel},"🗑")); };
   return h("div",{style:{background:"var(--card)",border:"1px solid var(--line)",borderRadius:14,padding:16,flex:"1 1 320px",minWidth:280}},
     h("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"baseline",marginBottom:8}},
-      h("div",{style:{fontWeight:700,fontSize:15}}, m.full_name||"-"),
-      h("div",{style:{fontSize:13,fontWeight:700,color:f===tt&&tt>0?"#059669":"var(--muted)"}}, f+"/"+tt)
+      h("div",null,h("div",{style:{fontWeight:700,fontSize:15}}, m.full_name||"-"), m.funcao&&h("div",{style:{fontSize:11.5,color:"var(--muted)"}},m.funcao)),
+      h("div",{style:{textAlign:"right"}},h("div",{style:{fontSize:13,fontWeight:700,color:f===tt&&tt>0?"#059669":"var(--muted)"}}, f+"/"+tt+" feitas"), nAtras>0&&h("div",{style:{fontSize:11.5,fontWeight:800,color:"#DC2626"}},nAtras+" atrasada(s)"))
     ),
     fixas.map(function(i){ var ex=i.remocao_pendente?h("span",{style:{marginLeft:6,fontSize:11,fontWeight:700,color:"#DC2626"}}," • pediu remoção"):null;
       return line("i"+i.id,doneMap[i.id],i.titulo,ex,function(){delFixa(i);},i,"rotina_itens"); }),
-    avs.map(function(a,ix){ return line("av"+ix,a.done,a.titulo+" (hoje)",null,function(){delAv(a);},a,"tarefas_avulsas"); }),
+    avs.map(function(a,ix){ var atras=a.dia&&a.dia<hojeStr()&&!a.done;
+      var ex=h("span",{style:{marginLeft:6,fontSize:11,fontWeight:700,color:atras?"#DC2626":"var(--muted)"}}, atras?" • atrasada desde "+fmtDateBR(a.dia):" (hoje)", a.de_nome?" · de "+a.de_nome:"");
+      return line("av"+ix,a.done,a.titulo,ex,function(){delAv(a);},a,"tarefas_avulsas"); }),
     (fixas.length===0)&&h("button",{className:"btn ghost sm",style:{marginTop:8},onClick:padrao},"+ usar rotina padrão"),
     h("div",{style:{display:"flex",gap:5,margin:"10px 0 6px"}}, miniBtn("fixa","Fixa"), miniBtn("avulsa","Só hoje")),
     h("div",{style:{display:"flex",gap:6}},
@@ -2094,23 +2098,28 @@ function TeamPersonCard({m,fixas,avs,doneMap,reload,onToast}){
     instr&&h(InstrucoesModal,{tarefa:instr.tarefa,tabela:instr.tabela,editable:true,onClose:function(){setInstr(null);reload();},onToast:onToast})
   );
 }
-function TeamView({onToast}){
+function TeamView({onToast,isGestor}){
   const hoje=hojeStr();
   const [data,setData]=useState(null);
   const load=useCallback(async()=>{
-    var team=await sb.from("team_members").select("id,full_name,role").order("full_name");
+    var s=await sb.auth.getSession(); var me=s&&s.data&&s.data.session&&s.data.session.user&&s.data.session.user.id;
+    var team=await sb.from("team_members").select("id,full_name,role,funcao,gestor_id").order("full_name");
+    var tm=(team.data||[]); if(isGestor) tm=tm.filter(function(m){return m.gestor_id===me;});
     var itens=await sb.from("rotina_itens").select("id,user_id,titulo,ordem,remocao_pendente,instrucoes").eq("ativo",true).order("ordem");
     var checks=await sb.from("rotina_check").select("item_id,done").eq("dia",hoje);
-    var av=await sb.from("tarefas_avulsas").select("id,user_id,titulo,done,instrucoes").eq("dia",hoje);
-    setData({team:team.data||[],itens:itens.data||[],checks:checks.data||[],av:av.data||[]});
-  },[hoje]);
+    // tarefas de hoje + as que ficaram pendentes de dias anteriores (atrasadas)
+    var av=await sb.from("tarefas_avulsas").select("id,user_id,titulo,done,instrucoes,dia,prazo,de_nome").or("dia.eq."+hoje+",done.eq.false").order("dia");
+    setData({team:tm,itens:itens.data||[],checks:checks.data||[],av:av.data||[]});
+  },[hoje,isGestor]);
   useEffect(function(){load();},[load]);
   if(!data)return h("div",{className:"center",style:{height:"60vh"}},h("div",{className:"spin"}));
   var done={}; data.checks.forEach(function(c){if(c.done)done[c.item_id]=true;});
   var pend=data.itens.filter(function(i){return i.remocao_pendente;}).length;
   return h("div",{style:{padding:18,maxWidth:1000,margin:"0 auto",width:"100%",overflowY:"auto"}},
-    h("h2",{style:{fontSize:20,marginBottom:4}},"Tarefas do time"),
+    h("h2",{style:{fontSize:20,marginBottom:4}},isGestor?"Meu time · tarefas do dia":"Tarefas do time"),
+    isGestor&&h("div",{style:{fontSize:12.5,color:"var(--muted)",marginBottom:6}},"Rotina fixa + tarefas do dia de quem você gerencia. Tarefa que ficou de outro dia aparece como atrasada. O resumo chega no seu WhatsApp às 11h30."),
     h("div",{style:{fontSize:13,color:"var(--muted)",marginBottom:14}}, new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"long"}) + (pend>0?("  •  "+pend+" pedido(s) de remoção — clique no 🗑 pra aprovar"):"")),
+    data.team.length===0&&h("div",{className:"empty",style:{color:"var(--muted)"}},"Ninguém no seu time ainda."),
     h("div",{style:{display:"flex",gap:14,flexWrap:"wrap"}},
       data.team.map(function(m){
         return h(TeamPersonCard,{key:m.id,m:m,
@@ -2689,7 +2698,8 @@ function OnboardingView({onToast}){
       var pp=await sb.from("plano_acao_passos").select("*").in("conversation_id",ids).order("ordem");
       (pp.data||[]).forEach(function(x){ (pmap[x.conversation_id]=pmap[x.conversation_id]||[]).push(x); });
     } }catch(e){}
-    setRows(convs.map(function(c){ var mi=mmap[c.id]||{}; return {conv:c,_m:mi,trafego:!!mi.is_trafego,mensal:isMensal(c),produto:c.produto||"—",calls:(callmap[c.id]||[]).sort(function(a,b){return a.ordem-b.ordem;}),passos:pmap[c.id]||[]}; }));
+    var gset={}; try{ var gg=await sb.from("entrega_gestao").select("conversation_id").eq("gerenciado",true); (gg.data||[]).forEach(function(g){gset[g.conversation_id]=1;}); }catch(e){}
+    setRows(convs.map(function(c){ var mi=mmap[c.id]||{}; return {conv:c,_m:mi,trafego:!!mi.is_trafego,mensal:isMensal(c),produto:gset[c.id]?"Assessoria":(c.produto||"—"),calls:(callmap[c.id]||[]).sort(function(a,b){return a.ordem-b.ordem;}),passos:pmap[c.id]||[]}; }));
   },[]);
   useEffect(function(){load();},[load]);
   var STAGES=["Venda","Form de contrato","Contrato enviado","Contrato assinado","Briefing","Diagnóstico","Executando primeiros passos","Campanha de teste","Construção do funil","Comercial","Concluído"];
@@ -2890,8 +2900,9 @@ function EntregaView({onToast}){
     var cv=await sb.from("conversations").select("id,produto,grupo_link,funil,venda_em,forma_pagamento,pgto_plano,contacts(full_name,phone)").in("id",ids).eq("is_archived",false);
     var convs=cv.data||[]; var cmap={}; convs.forEach(function(c){ cmap[c.id]=c; });
     var imap={}; try{ var mm=await sb.from("mentorados").select("source_conversation_id,instagram,is_trafego").in("source_conversation_id",ids); (mm.data||[]).forEach(function(m){ if(m.source_conversation_id)imap[m.source_conversation_id]=m; }); }catch(e){}
+    var gset={}; try{ var gg=await sb.from("entrega_gestao").select("conversation_id").eq("gerenciado",true); (gg.data||[]).forEach(function(g){gset[g.conversation_id]=1;}); }catch(e){}
     var out=[]; ids.forEach(function(id){ var c=cmap[id]; if(!c)return; var mi=imap[id]||{};
-      out.push({conv:c, calls:byConv[id].sort(function(a,b){return a.ordem-b.ordem;}), insta:mi.instagram||"", trafego:!!mi.is_trafego, mensal:isMensal(c), produto:c.produto||"—"}); });
+      out.push({conv:c, calls:byConv[id].sort(function(a,b){return a.ordem-b.ordem;}), insta:mi.instagram||"", trafego:!!mi.is_trafego, mensal:isMensal(c), produto:gset[id]?"Assessoria":(c.produto||"—")}); });
     out.sort(function(a,b){ return new Date(b.conv.venda_em||0)-new Date(a.conv.venda_em||0); });
     setRows(out);
   },[]);
@@ -3750,7 +3761,7 @@ function Shell({session}){
   const isAdmin = me && me.role==="admin";
   const isGestor = !!(me && me.role==="gestor");
   // gestor: so tarefas/quadros e clientes (sem Painel, Pipeline, Conversas, CS, Tráfego)
-  const gestorPode=function(k){ return k==="rotina"||k==="clientes"||(k&&(k.indexOf("q:")===0||k.indexOf("qnew:")===0)); };
+  const gestorPode=function(k){ return k==="rotina"||k==="clientes"||k==="time"||(k&&(k.indexOf("q:")===0||k.indexOf("qnew:")===0)); };
   useEffect(function(){ if(isGestor&&!gestorPode(tab)) setTab("rotina"); },[isGestor,tab]);
   // Lado Comercial enxuto (05/11/2026, Mateus). Fora do menu, mas com a tela ainda no código (pra voltar, recolocar a chave aqui):
   // lowticket, contratos, pesquisa, mentorados. ig/whatsapp_cris viraram "Conversas" + filtro de canal no Pipeline;
@@ -3762,10 +3773,10 @@ function Shell({session}){
     ["Entrega",[["clientes","Clientes"]],"gestao"], // 17/11: entrega/clientes saiu do Comercial e foi pra Gestão (Mateus)
     ["Gestão",[["relatorio","Desempenho"],["time","Time"]],"gestao"]
   ];
-  if(isGestor) GROUPS=[["Meu dia",[["rotina","Minhas tarefas"]],"gestao"],["Entrega",[["clientes","Clientes"]],"gestao"]];
+  if(isGestor) GROUPS=[["Meu dia",[["rotina","Minhas tarefas"]],"gestao"],["Entrega",[["clientes","Clientes"],["time","Meu time"]],"gestao"]];
   var ADMIN_ONLY={time:1,relatorio:1};
   var byKey={}; GROUPS.forEach(function(g){ g[1].forEach(function(t){ byKey[t[0]]=t; }); });
-  var baseGroups=GROUPS.filter(function(g){return isGestor||g[2]===ws;}).map(function(g){ return [g[0], g[1].filter(function(t){ return isAdmin || !ADMIN_ONLY[t[0]]; })]; }).filter(function(g){ return g[1].length>0; });
+  var baseGroups=GROUPS.filter(function(g){return isGestor||g[2]===ws;}).map(function(g){ return [g[0], g[1].filter(function(t){ return isAdmin || !ADMIN_ONLY[t[0]] || (isGestor&&t[0]==="time"); })]; }).filter(function(g){ return g[1].length>0; });
   var meusQ=(quadros||[]).filter(function(q){return q.escopo==='pessoal';});
   var timeQ=(quadros||[]).filter(function(q){return q.escopo==='time';});
   var qMeus=meusQ.map(function(q){return ["q:"+q.id,(q.icone||'📋')+' '+q.nome];}); qMeus.push(["qnew:pessoal","➕ Meu quadro"]);
@@ -3826,7 +3837,7 @@ function Shell({session}){
       tab==="contatos"&&h(ContatosView,{search:search,onToast:onToast}),
       tab==="pesquisa"&&h(PesquisaView,{search:search,onToast:onToast}),
       tab==="painel"&&h(Dashboard,{onToast:onToast,email:session.user.email}),
-      tab==="time"&&isAdmin&&h(TeamView,{onToast:onToast}),
+      tab==="time"&&(isAdmin||isGestor)&&h(TeamView,{onToast:onToast,isGestor:isGestor&&!isAdmin}),
       tab==="relatorio"&&isAdmin&&h(RelatorioView,{onToast:onToast})
       )
     ),
