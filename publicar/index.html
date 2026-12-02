@@ -1035,6 +1035,10 @@ function VendaModal({nome,whatsapp,funil0,garantia0,channel,contactId,onConfirm,
     if(!closer)return onToast("Selecione o closer/vendedor.");
     if(!funil.trim())return onToast("Selecione de qual canal veio o lead.");
     if(garantia!=="com"&&garantia!=="sem")return onToast("Selecione se a venda é COM ou SEM garantia.");
+    if(String(wpp||"").replace(/\D/g,"").length<10)return onToast("Informe o WhatsApp do cliente (com DDD).");
+    if(!jaCliente && !/chat\.whatsapp\.com\/[A-Za-z0-9_-]{10,}/.test(grupoLink))return onToast("Cole o link do grupo do cliente (https://chat.whatsapp.com/...).");
+    if(!(parseInt(calls,10)>0))return onToast("Informe o nº de calls do contrato.");
+    if(!tempo.trim())return onToast("Informe o tempo de contrato (ex: 90 dias).");
     if(modo==="custom"){
       if(planoLinhas.length===0)return onToast("Adicione ao menos 1 pagamento (valor + data).");
       setBusy(true);
@@ -1061,7 +1065,7 @@ function VendaModal({nome,whatsapp,funil0,garantia0,channel,contactId,onConfirm,
       h("input",{value:nomeCli,onChange:function(e){setNomeCli(e.target.value);},placeholder:"Nome completo",style:inp}),
       lbl("WhatsApp"),
       h("input",{value:wpp,onChange:function(e){setWpp(e.target.value);},placeholder:"(11) 99999-9999",style:inp}),
-      lbl("Link do grupo do cliente (opcional)"),
+      lbl(jaCliente?"Link do grupo do cliente (opcional p/ cliente antigo)":"Link do grupo do cliente *"),
       h("input",{value:grupoLink,onChange:function(e){setGrupoLink(e.target.value);},placeholder:"https://chat.whatsapp.com/...",style:inp}),
       h("label",{style:{display:"flex",gap:9,alignItems:"flex-start",cursor:"pointer",margin:"12px 0 2px",padding:"10px 12px",borderRadius:10,border:"1px solid "+(jaCliente?"var(--gold)":"var(--line)"),background:jaCliente?"var(--gold-soft)":"var(--card)"}},
         h("input",{type:"checkbox",checked:jaCliente,onChange:function(e){setJaCliente(e.target.checked);},style:{marginTop:2,width:16,height:16,flex:"0 0 auto"}}),
@@ -1115,8 +1119,8 @@ function VendaModal({nome,whatsapp,funil0,garantia0,channel,contactId,onConfirm,
         h("div",{style:{marginTop:10,padding:"10px 12px",background:"var(--gold-soft)",borderRadius:10,fontSize:13,fontWeight:700,color:"var(--ink)"}}, "🧾 Total: R$ "+totalPlano.toFixed(2)+"  ("+planoLinhas.length+" pagamento"+(planoLinhas.length===1?"":"s")+")")
       ),
       h("div",{style:{display:"flex",gap:10}},
-        h("div",{style:col()}, lbl("Nº de calls"), h("input",{type:"number",min:"0",value:calls,onChange:function(e){setCalls(e.target.value);},placeholder:"ex: 8",style:inp})),
-        h("div",{style:col()}, lbl("Tempo de contrato"), h("input",{value:tempo,onChange:function(e){setTempo(e.target.value);},placeholder:"ex: 12 meses",style:inp}))
+        h("div",{style:col()}, lbl("Nº de calls *"), h("input",{type:"number",min:"1",value:calls,onChange:function(e){setCalls(e.target.value);},placeholder:"ex: 4",style:inp})),
+        h("div",{style:col()}, lbl("Tempo de contrato *"), h("input",{value:tempo,onChange:function(e){setTempo(e.target.value);},placeholder:"ex: 90 dias",style:inp}))
       ),
       h("div",{style:{fontSize:11.5,color:"var(--muted)",marginTop:10}},"Gera as contas a receber no financeiro com o valor e a data de cada pagamento."),
       onSkip&&h("div",{style:{marginTop:12,padding:"10px 12px",borderRadius:10,border:"1px dashed var(--line)",fontSize:12,color:"var(--muted)",lineHeight:1.4}},
