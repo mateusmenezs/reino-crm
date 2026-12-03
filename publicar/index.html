@@ -845,10 +845,9 @@ function IAOficialConfig({onClose,onToast}){
   );
 }
 
-function ConversationPane({conv,channel,account,userId,stages,onStageChange,onToast,onOpenFicha,stageField="stage_id"}){
+function ConversationPane({conv,channel,account,userId,stages,onStageChange,onToast,onOpenFicha,onDesfecho,stageField="stage_id"}){
   const [msgs,setMsgs]=useState(null),[text,setText]=useState("");
   const [sugHidden,setSugHidden]=useState(false);
-  const [dfHidden,setDfHidden]=useState(false),[dfFb,setDfFb]=useState("");
   const [jpOn,setJpOn]=useState(conv.ia_ativa!==false);
   useEffect(()=>{ setJpOn(conv.ia_ativa!==false); },[conv.id,conv.ia_ativa]);
   const toggleJP=async()=>{ const nv=!jpOn; setJpOn(nv);
@@ -898,14 +897,9 @@ function ConversationPane({conv,channel,account,userId,stages,onStageChange,onTo
       onOpenFicha&&h("button",{className:"btn ghost sm",style:{marginLeft:8},onClick:onOpenFicha},"📋 Ficha")
     ),
     conv.agenda_link&&h("div",{style:{padding:"8px 12px",background:"var(--gold-soft)",fontSize:12.5,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}},"📅 "+fmtDateBR(conv.agenda_inicio),h("a",{href:conv.agenda_link,target:"_blank",style:{color:"var(--ink)",fontWeight:700}},"Entrar no Meet")),
-    (!dfHidden && conv.agenda_inicio && new Date(conv.agenda_inicio)<new Date() && !conv.call_status && !conv.call_em && conv.kanban_stages && (conv.kanban_stages.name==="Agendado"||conv.kanban_stages.name==="2ª reunião"||conv.kanban_stages.name==="Reunião confirmada")) && h("div",{style:{margin:"10px 12px 0",background:"var(--gold-soft)",border:"1px solid var(--gold)",borderRadius:12,padding:"12px 14px"}},
-      h("div",{style:{fontSize:12.5,fontWeight:800,color:"var(--gold)",marginBottom:8}},"📞 Como foi a call? ("+fmtDateBR(conv.agenda_inicio)+")"),
-      h("textarea",{value:dfFb,onChange:e=>setDfFb(e.target.value),rows:"2",placeholder:"Feedback da call (o que rolou, objeções, próximo passo)...",style:{width:"100%",padding:"9px 11px",border:"1px solid var(--line)",borderRadius:9,fontSize:13.5,background:"var(--card)",color:"var(--ink)",resize:"vertical",marginBottom:8}}),
-      h("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},
-        h("button",{className:"btn gold sm",onClick:async function(){ try{await sb.from("conversations").update({call_em:new Date().toISOString(),call_status:"realizada",call_resumo:dfFb||null,stage_id:"9584e9c6-388f-4ce0-9cd3-d5181d32a0b8"}).eq("id",conv.id);}catch(e){} setDfHidden(true); onToast&&onToast("Desfecho salvo — reunião feita ✓"); }},"✅ Aconteceu"),
-        h("button",{className:"btn ghost sm",onClick:async function(){ try{await sb.from("conversations").update({call_status:"no_show",call_resumo:dfFb||null,stage_id:"59c0c428-cb34-4245-a893-da1e96e21eac"}).eq("id",conv.id);}catch(e){} setDfHidden(true); onToast&&onToast("Marcado como no-show"); }},"❌ No-show"),
-        h("button",{className:"btn ghost sm",onClick:async function(){ try{await sb.from("conversations").update({call_status:"desqualificado",call_resumo:dfFb||null,stage_id:"3933999f-457d-45c2-bd3e-dffc6e6b04f1"}).eq("id",conv.id);}catch(e){} setDfHidden(true); onToast&&onToast("Marcado como desqualificado (pré-venda)"); }},"🚫 Desqualificado")
-      )
+    (onDesfecho && callPendente(conv,stages)) && h("div",{style:{margin:"10px 12px 0",background:"var(--gold-soft)",border:"1px solid var(--gold)",borderRadius:12,padding:"12px 14px",display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}},
+      h("div",{style:{flex:"1 1 200px",fontSize:13,fontWeight:800,color:"var(--ink)"}},"📞 Call de "+fmtDateBR(conv.agenda_inicio)+" sem desfecho"),
+      h("button",{className:"btn gold sm",onClick:function(){onDesfecho(conv);}},"Dar desfecho")
     ),
     h("div",{className:"msgs"},
       msgs===null&&h("div",{className:"center"},h("div",{className:"spin"})),
@@ -1211,9 +1205,89 @@ function VendaModal({nome,whatsapp,funil0,garantia0,channel,contactId,onConfirm,
     )
   );
 }
+/* ===================== DESFECHO DA CALL =====================
+   Regra: toda call marcada recebe atualização no dia. Enquanto não tiver, o card fica "pendente"
+   (lista no topo das conversas + Plano do dia) e arrastar o card abre esta janela.
+   Cada desfecho vira uma linha em activities (type=call_desfecho) — histórico por call, remarcação não apaga.
+   Remarcar / 2ª call limpa call_status e call_em, então a cobrança volta depois da nova call. */
+var ETAPAS_COM_CALL={"Agendado":1,"2ª reunião":1,"Reunião confirmada":1};
+function callPendente(c,stages){
+  if(!c||!c.agenda_inicio||c.call_status||c.call_em)return false;
+  if(new Date(c.agenda_inicio)>=new Date())return false;
+  var nm=(c.kanban_stages&&c.kanban_stages.name)||(((stages||[]).find(function(s){return s.id===c.stage_id;})||{}).name);
+  return !!ETAPAS_COM_CALL[nm];
+}
+var DESFECHO_OPCOES={
+  realizada:[
+    {k:"segunda",label:"🔁 2ª call",etapa:"2ª reunião",agenda:true,fallback:"Em negociação"},
+    {k:"negociacao",label:"💬 Em negociação",etapa:"Em negociação"},
+    {k:"venda",label:"🏆 Venda",etapa:"Venda",venda:true,fallback:"Em negociação"},
+    {k:"perdido",label:"⛔ Perdido",etapa:"Perdido",motivo:true},
+    {k:"desq",label:"🚫 Desqualificado",etapa:"Desqualificado",motivo:true}
+  ],
+  no_show:[
+    {k:"sumiu",label:"👻 Sumiu, não respondeu",etapa:"FUP4"},
+    {k:"remarcou",label:"📅 Avisou e remarcou",etapa:"Agendado",agenda:true,fallback:"FUP4"},
+    {k:"desistiu",label:"🚪 Desistiu",etapa:"Perdido",status:"desistiu"},
+    {k:"desq_pre",label:"🚫 Desqualificado antes da call",etapa:"Desqualificado (pré-venda)",status:"desqualificado"}
+  ]
+};
+// preset = nome da etapa pra onde o card foi arrastado (pré-seleciona a opção)
+function DesfechoModal({conv,stages,userId,preset,onClose,onToast,onSaved,onMove}){
+  var pre=(function(){ if(!preset)return {r:"",o:""};
+    var ks=["realizada","no_show"]; for(var i=0;i<ks.length;i++){ var op=DESFECHO_OPCOES[ks[i]].find(function(x){return x.etapa===preset;}); if(op)return {r:ks[i],o:op.k}; }
+    return {r:"",o:""}; })();
+  const [res,setRes]=useState(pre.r),[opc,setOpc]=useState(pre.o),[fb,setFb]=useState(""),[mot,setMot]=useState(""),[busy,setBusy]=useState(false),[err,setErr]=useState("");
+  var nome=displayName(conv.contacts||{});
+  var op=res&&(DESFECHO_OPCOES[res]||[]).find(function(x){return x.k===opc;});
+  var stId=function(n){ return ((stages||[]).find(function(s){return s.name===n;})||{}).id; };
+  var fbMin=res==="realizada"?15:0;
+  var falta = !res?"Diga se a call aconteceu.":!op?"Escolha o próximo passo.":(fb.trim().length<fbMin)?"Escreva o feedback da call (mín. "+fbMin+" letras).":(op.motivo&&mot.trim().length<3)?"Diga o motivo.":"";
+  var salvar=async function(){
+    if(falta){setErr(falta);return;} setBusy(true); setErr("");
+    var alvo=op.agenda||op.venda?op.fallback:op.etapa, alvoId=stId(alvo), finalId=stId(op.etapa);
+    if(!alvoId||!finalId){ setBusy(false); setErr("Etapa \""+(alvoId?op.etapa:alvo)+"\" não existe no quadro."); return; }
+    var status=op.status||res;
+    var texto=[op.motivo?("Motivo: "+mot.trim()):"", fb.trim()].filter(Boolean).join(" — ");
+    var patch={call_status:status,call_resumo:texto||null,stage_id:alvoId};
+    if(res==="realizada")patch.call_em=new Date().toISOString();
+    var r=await sb.from("conversations").update(patch).eq("id",conv.id);
+    if(r.error){ setBusy(false); setErr("Não salvou: "+r.error.message); return; }
+    var a=await sb.from("activities").insert([{conversation_id:conv.id,actor_id:userId,type:"call_desfecho",payload:{resultado:res,opcao:op.k,status:status,motivo:op.motivo?mot.trim():null,feedback:fb.trim()||null,call_inicio:conv.agenda_inicio,closer:conv.closer||null,destino:op.etapa}}]);
+    if(a.error) onToast&&onToast("Desfecho salvo, mas o histórico falhou: "+a.error.message);
+    var novo={...conv,...patch,kanban_stages:{...(conv.kanban_stages||{}),name:alvo}};
+    onSaved&&onSaved(novo);
+    onToast&&onToast("Desfecho salvo: "+op.label.replace(/^\S+\s/,""));
+    onClose();
+    if((op.agenda||op.venda)&&onMove) onMove(novo,finalId);
+  };
+  var chip=function(on,label,click){ return h("button",{type:"button",className:"btn sm "+(on?"gold":"ghost"),style:{fontWeight:700},onClick:click},label); };
+  var lbl={fontSize:12,fontWeight:800,color:"var(--muted)",margin:"14px 0 6px",textTransform:"uppercase",letterSpacing:".04em"};
+  var inp={width:"100%",padding:"9px 11px",border:"1px solid var(--line)",borderRadius:9,fontSize:13.5,background:"var(--card)",color:"var(--ink)"};
+  return h("div",{className:"overlay",style:{zIndex:60},onClick:busy?null:onClose},
+    h("div",{className:"modal",style:{maxWidth:520},onClick:function(e){e.stopPropagation();}},
+      h("h3",null,"📞 Desfecho da call"),
+      h("div",{style:{fontSize:13.5,color:"var(--muted)"}},h("b",{style:{color:"var(--ink)"}},nome)," · "+(conv.agenda_inicio?fmtDateBR(conv.agenda_inicio):"sem data")+(conv.closer?" · "+closerLabel(conv.closer):"")),
+      h("div",{style:lbl},"1. A call aconteceu?"),
+      h("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},
+        chip(res==="realizada","✅ Aconteceu",function(){setRes("realizada");setOpc("");setErr("");}),
+        chip(res==="no_show","❌ Não aconteceu (no-show)",function(){setRes("no_show");setOpc("");setErr("");})),
+      res&&h("div",{style:lbl},res==="realizada"?"2. Próximo passo":"2. O que houve?"),
+      res&&h("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},(DESFECHO_OPCOES[res]||[]).map(function(x){ return h(Fr,{key:x.k},chip(opc===x.k,x.label,function(){setOpc(x.k);setErr("");})); })),
+      op&&op.motivo&&h("input",{value:mot,onChange:function(e){setMot(e.target.value);},placeholder:"Motivo (ex.: sem dinheiro agora, fora do perfil…)",style:Object.assign({},inp,{marginTop:10})}),
+      res&&h("div",{style:lbl},res==="realizada"?"3. Feedback da call (obrigatório)":"3. Observação (opcional)"),
+      res&&h("textarea",{value:fb,onChange:function(e){setFb(e.target.value);},rows:res==="realizada"?4:2,placeholder:res==="realizada"?"Quem é, o que faz, dor, objeções, o que ficou combinado…":"Ex.: chamei às 15h05, sem resposta.",style:Object.assign({},inp,{resize:"vertical"})}),
+      op&&(op.agenda||op.venda)&&h("div",{style:{fontSize:12,color:"var(--muted)",marginTop:8}},op.agenda?"Depois de salvar abre a agenda pra marcar a nova data.":"Depois de salvar abre o registro da venda."),
+      err&&h("div",{style:{marginTop:10,padding:"8px 10px",borderRadius:8,background:"#FEF2F2",color:"#B91C1C",fontSize:13,fontWeight:600}},err),
+      h("div",{className:"modal-acts"},
+        h("button",{className:"btn ghost",onClick:onClose,disabled:busy},"Agora não"),
+        h("button",{className:"btn gold",onClick:salvar,disabled:busy},busy?"Salvando…":"Salvar desfecho"))
+    )
+  );
+}
 const PIPELINES={
-  aquisicao:{label:"Aquisição",stages:["Novo Lead","FUP1","FUP2","FUP3","FUP4","Agendado","Reunião confirmada","Não comercial"]},
-  vendas:{label:"Vendas",stages:["Reunião confirmada","Reunião feita","FUP4","Em negociação","FUP5","FUP6","Assinatura Pendente","Venda","Perdido"]},
+  aquisicao:{label:"Aquisição",stages:["Novo Lead","FUP1","FUP2","FUP3","FUP4","Agendado","Não comercial"]},
+  vendas:{label:"Vendas",stages:["Agendado","2ª reunião","Reunião feita","FUP4","Em negociação","FUP5","Venda","Perdido"]},
   // funil da IA do WhatsApp Oficial: só os cards com funil="funil-diagnostico-whatsapp"; a IA move sozinha
   diag_whats:{label:"🎯 Diagnóstico WhatsApp",funil:"funil-diagnostico-whatsapp",stages:["Novo Lead","FUP1","FUP2","FUP3","Agendado","FUP4","FUP5"],
     rotulos:{"FUP1":"nunca respondeu","FUP2":"respondeu","FUP3":"quase agendou","FUP4":"no show","FUP5":"nutrição"}}
@@ -1265,7 +1339,8 @@ function convDetalhes(c,st){
       c.produto&&h("span",{key:"pr",className:"tag",style:{background:"var(--surface2)",color:"var(--ink)"}},c.produto),
       (c.garantia===true||c.garantia===false)&&h("span",{key:"ga",className:"tag",style:{background:c.garantia?"#ECFDF5":"#FEF2F2",color:c.garantia?"#059669":"#DC2626"}},c.garantia?"C/ garantia":"S/ garantia"),
       hasVal&&h("span",{key:"vl",className:"tag",style:{background:"#ECFDF5",color:"#059669"}},brl(c.deal_value)),
-      stale&&h("span",{key:"pa",className:"tag",style:{background:"#FEF2F2",color:"#DC2626"}},"parado "+dd+"d")
+      stale&&h("span",{key:"pa",className:"tag",style:{background:"#FEF2F2",color:"#DC2626"}},"parado "+dd+"d"),
+      callPendente(c)&&h("span",{key:"df",className:"tag",style:{background:"#FEF2F2",color:"#B91C1C",fontWeight:700}},"📞 sem desfecho")
     ].concat(tags.map(function(tg,i){return h("span",{key:"t"+i,className:"tag"},tg);}))
   };
 }
@@ -1274,7 +1349,7 @@ function ChannelView({channel,sub,search,account,userId,onToast}){
   const [convs,setConvs]=useState(null);
   const [sel,setSel]=useState(null),[modalConv,setModalConv]=useState(null);
   const [stageFilter,setStageFilter]=useState("");
-  const [drag,setDrag]=useState(null),[over,setOver]=useState(null),[agendar,setAgendar]=useState(null),[venda,setVenda]=useState(null);
+  const [drag,setDrag]=useState(null),[over,setOver]=useState(null),[agendar,setAgendar]=useState(null),[venda,setVenda]=useState(null),[desf,setDesf]=useState(null);
   const [pipeSel,setPipeSel]=useState("tudo");
   const [closerSel,setCloserSel]=useState("");
   const [funBoardSel,setFunBoardSel]=useState("");
@@ -1293,8 +1368,9 @@ function ChannelView({channel,sub,search,account,userId,onToast}){
     return ()=>sb.removeChannel(ch); },[channel,loadConvs]);
 
   const moveStage=async(conv,to,force)=>{ if(!to||conv.stage_id===to)return;
-    const agSt=stages.find(s=>s.name==="Agendado");
-    if(agSt&&to===agSt.id){ setAgendar({conv:conv,to:to}); return; }
+    const toName=(stages.find(s=>s.id===to)||{}).name;
+    if(!force&&callPendente(conv,stages)){ setDesf({conv:conv,preset:toName}); return; }
+    if(toName==="Agendado"||toName==="2ª reunião"){ setAgendar({conv:conv,to:to}); return; }
     const vdSt=stages.find(s=>s.name==="Venda");
     if(vdSt&&to===vdSt.id){ setVenda({conv:conv,to:to}); return; }
     const alSt=stages.find(s=>s.name==="Alunos");
@@ -1305,24 +1381,6 @@ function ChannelView({channel,sub,search,account,userId,onToast}){
     const {error}=await sb.from("conversations").update({stage_id:to}).eq("id",conv.id);
     if(error){onToast("Não movi: "+error.message);loadConvs();return;}
     sb.from("activities").insert([{conversation_id:conv.id,actor_id:userId,type:"stage_change",payload:{to}}]);
-  };
-
-  const marcarDesfecho=async(conv,tipo)=>{
-    const MAP={
-      aconteceu:{call_status:"realizada",stage:"9584e9c6-388f-4ce0-9cd3-d5181d32a0b8",em:true,msg:"Reunião feita ✓"},
-      no_show:{call_status:"no_show",stage:"59c0c428-cb34-4245-a893-da1e96e21eac",msg:"No-show"},
-      desq:{call_status:"desqualificado",stage:"3933999f-457d-45c2-bd3e-dffc6e6b04f1",msg:"Desqualificado (pré-call)"},
-      desistiu:{call_status:"desistiu",stage:"79f6350f-135f-426e-afa7-ed4472f334f6",msg:"Desistiu"}
-    };
-    const m=MAP[tipo]; if(!m)return;
-    const stName=(stages.find(s=>s.id===m.stage)||{}).name||"";
-    const patch={call_status:m.call_status,stage_id:m.stage}; if(m.em)patch.call_em=new Date().toISOString();
-    const apply=c=>(c&&c.id===conv.id)?{...c,...patch,kanban_stages:{...(c.kanban_stages||{}),name:stName}}:c;
-    setConvs(cs=>cs.map(apply)); setSel(s=>apply(s)); setModalConv(mm=>apply(mm));
-    const {error}=await sb.from("conversations").update(patch).eq("id",conv.id);
-    if(error){onToast("Erro: "+error.message);loadConvs();return;}
-    sb.from("activities").insert([{conversation_id:conv.id,actor_id:userId,type:"call_desfecho",payload:{tipo:tipo}}]);
-    onToast("Desfecho: "+m.msg);
   };
 
   const ctf=c=>c.contacts||{};
@@ -1344,7 +1402,7 @@ function ChannelView({channel,sub,search,account,userId,onToast}){
   const modal = modalConv && h("div",{className:"overlay",onClick:()=>setModalConv(null)},
     h("div",{style:{background:"var(--card)",borderRadius:18,width:"100%",maxWidth:940,height:"84vh",display:"flex",overflow:"hidden"},onClick:e=>e.stopPropagation()},
       h("div",{style:{flex:"1 1 58%",display:"flex",flexDirection:"column",borderRight:"1px solid var(--line)",minWidth:0}},
-        h(ConversationPane,{conv:modalConv,channel:modalConv.channel||channel,account:account,userId:userId,stages:stages,onStageChange:moveStage,onToast:onToast})
+        h(ConversationPane,{conv:modalConv,channel:modalConv.channel||channel,account:account,userId:userId,stages:stages,onStageChange:moveStage,onToast:onToast,onDesfecho:c=>setDesf({conv:c})})
       ),
       h("div",{style:{flex:"0 0 330px",overflowY:"auto"}},
         h(LeadFicha,{conv:modalConv,onToast:onToast,onSaved:onFichaSaved})
@@ -1356,11 +1414,13 @@ function ChannelView({channel,sub,search,account,userId,onToast}){
     onConfirm: async (res)=>{ const cid=agendar.conv.id, to=agendar.to;
       const og=function(c){return res.origem||c.origem;};
       const cl=function(c){return res.closer||c.closer;};
-      setConvs(cs=>cs.map(c=>c.id===cid?{...c,stage_id:to,agenda_inicio:res.inicio,agenda_link:res.meet,agenda_event_id:res.event_id,origem:og(c),closer:cl(c)}:c));
-      setModalConv(m=>m&&m.id===cid?{...m,stage_id:to,agenda_inicio:res.inicio,agenda_link:res.meet,agenda_event_id:res.event_id,origem:og(m),closer:cl(m)}:m);
-      setSel(s=>s&&s.id===cid?{...s,stage_id:to,agenda_inicio:res.inicio,agenda_link:res.meet,agenda_event_id:res.event_id,origem:og(s),closer:cl(s)}:s);
+      const stNm=(stages.find(s=>s.id===to)||{}).name||"Agendado";
+      const nv=c=>({...c,stage_id:to,agenda_inicio:res.inicio,agenda_link:res.meet,agenda_event_id:res.event_id,origem:og(c),closer:cl(c),call_status:null,call_em:null,kanban_stages:{...(c.kanban_stages||{}),name:stNm}});
+      setConvs(cs=>cs.map(c=>c.id===cid?nv(c):c));
+      setModalConv(m=>m&&m.id===cid?nv(m):m);
+      setSel(s=>s&&s.id===cid?nv(s):s);
       setAgendar(null);
-      const patch={stage_id:to,agenda_inicio:res.inicio,agenda_link:res.meet,agenda_event_id:res.event_id};
+      const patch={stage_id:to,agenda_inicio:res.inicio,agenda_link:res.meet,agenda_event_id:res.event_id,call_status:null,call_em:null};
       if(res.origem)patch.origem=res.origem;
       if(res.closer)patch.closer=res.closer;
       const {error}=await sb.from("conversations").update(patch).eq("id",cid);
@@ -1369,6 +1429,9 @@ function ChannelView({channel,sub,search,account,userId,onToast}){
     }
   });
 
+  const desfModal = desf && h(DesfechoModal,{conv:desf.conv,stages:stages,userId:userId,preset:desf.preset,onToast:onToast,onClose:()=>setDesf(null),
+    onSaved:nv=>{ const ap=c=>c&&c.id===nv.id?{...c,...nv}:c; setConvs(cs=>cs.map(ap)); setSel(ap); setModalConv(ap); },
+    onMove:(nv,to)=>moveStage(nv,to,true)});
   const vendaCh = venda ? (venda.conv.channel||channel) : channel;
   const vendaModal = venda && h(VendaModal,{nome:(ctf(venda.conv).full_name||ctf(venda.conv).username||""), whatsapp:(ctf(venda.conv).phone||""), channel:vendaCh, contactId:venda.conv.contact_id, funil0:(venda.conv.funil||(vendaCh==="instagram"?"Social selling":vendaCh==="camilla"?"Low ticket":"")), garantia0:venda.conv.garantia, onClose:()=>setVenda(null),onToast:onToast,
     onSkip: venda.viaVenda ? function(){ var v=venda; setVenda(null); moveStage(v.conv,v.to,true); onToast("Movido pra Alunos (sem venda registrada)"); } : null,
@@ -1472,17 +1535,13 @@ function ChannelView({channel,sub,search,account,userId,onToast}){
           var lista=convs.filter(c=>cmatch(c)&&(!closerSel||c.closer===closerSel)&&(!funBoardSel||c.origem===funBoardSel)&&(!stageFilter||c.stage_id===stageFilter)&&(stageFilter||!(c.kanban_stages&&(c.kanban_stages.name==="Não comercial"||ocultoNames[c.kanban_stages.name])))).slice().sort(function(a,b){return rowPrio(b)-rowPrio(a);});
           var nHot=lista.filter(isHot).length, nSug=lista.filter(function(c){return hasSug(c)&&!isHot(c);}).length;
           var mark=function(c){ return isHot(c)?" 🔥":(hasSug(c)?" ✨":""); };
-          var pend=(convs||[]).filter(function(c){return c.agenda_inicio&&new Date(c.agenda_inicio)<new Date()&&!c.call_status&&!c.call_em&&c.kanban_stages&&(c.kanban_stages.name==="Agendado"||c.kanban_stages.name==="2ª reunião"||c.kanban_stages.name==="Reunião confirmada");});
-          var dfBtn=function(c,tipo,label,bg){ return h("button",{className:"btn ghost sm",style:{padding:"5px 8px",fontSize:11.5,fontWeight:700,background:bg||"var(--card)",color:bg?"#fff":"var(--ink)",border:bg?"none":"1px solid var(--line)"},onClick:function(e){e.stopPropagation();marcarDesfecho(c,tipo);}},label); };
+          var pend=(convs||[]).filter(function(c){return callPendente(c,stages);}).sort(function(a,b){return new Date(a.agenda_inicio)-new Date(b.agenda_inicio);});
           return [
             pend.length>0&&h("div",{key:"desfbox",style:{margin:"0 0 10px",padding:"10px 11px",background:"var(--gold-soft)",border:"1px solid var(--accent)",borderRadius:10}},
-              h("div",{style:{fontSize:12,fontWeight:800,color:"var(--ink)",marginBottom:8}},"📞 "+pend.length+" call(s) pra dar desfecho — marque cada uma:"),
+              h("div",{style:{fontSize:12,fontWeight:800,color:"var(--ink)",marginBottom:8}},"📞 "+pend.length+" call(s) sem desfecho — atualize hoje:"),
               pend.map(function(c){ return h("div",{key:c.id,style:{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap",padding:"7px 0",borderTop:"1px solid var(--line)"}},
-                h("div",{style:{flex:"1 1 130px",fontSize:12.5,fontWeight:600,minWidth:0}}, nameOf(c), h("span",{style:{color:"var(--muted)",fontWeight:400}}," · "+fmtDateBR(c.agenda_inicio))),
-                dfBtn(c,"aconteceu","✅ Feita","#059669"),
-                dfBtn(c,"no_show","❌ No-show"),
-                dfBtn(c,"desq","🚫 Desq"),
-                dfBtn(c,"desistiu","🚪 Desistiu")
+                h("div",{style:{flex:"1 1 130px",fontSize:12.5,fontWeight:600,minWidth:0}}, nameOf(c), h("span",{style:{color:"var(--muted)",fontWeight:400}}," · "+fmtDateBR(c.agenda_inicio)+(c.closer?" · "+closerLabel(c.closer):""))),
+                h("button",{className:"btn gold sm",style:{padding:"5px 10px",fontSize:11.5,fontWeight:700},onClick:function(e){e.stopPropagation();setDesf({conv:c});}},"Dar desfecho")
               ); })
             ),
             nHot>0&&h("div",{key:"hotbanner",style:{margin:"0 0 8px",padding:"9px 11px",background:"rgba(220,38,38,.12)",border:"1px solid #DC2626",borderRadius:10,fontSize:12,fontWeight:700,color:"#DC2626",lineHeight:1.35}},"🔥 "+nHot+" DM novo(s) na janela — responda agora"),
@@ -1498,15 +1557,15 @@ function ChannelView({channel,sub,search,account,userId,onToast}){
       )
     ),
     !sel? h("div",{className:"thread"},h("div",{className:"center"},h("div",null,h("div",{className:"big"},"💬"),"Selecione uma conversa")))
-    : h("div",{className:"thread"},h(ConversationPane,{key:sel.id,conv:sel,channel:sel.channel||channel,account:account,userId:userId,stages:stages,onStageChange:moveStage,onToast:onToast,onOpenFicha:()=>setModalConv(sel)}))
-  ),modal,agendarModal,vendaModal);
+    : h("div",{className:"thread"},h(ConversationPane,{key:sel.id,conv:sel,channel:sel.channel||channel,account:account,userId:userId,stages:stages,onStageChange:moveStage,onToast:onToast,onOpenFicha:()=>setModalConv(sel),onDesfecho:c=>setDesf({conv:c})}))
+  ),modal,agendarModal,vendaModal,desfModal);
 }
 
 /* ===================== PIPELINE (Instagram + WhatsApp + leads de evento que ainda não viraram conversa) ===================== */
 function TotalBoard({search,account,userId,onToast}){
   const [stages,setStages]=useState([]);
   const [convs,setConvs]=useState(null),[leads,setLeads]=useState(null);
-  const [drag,setDrag]=useState(null),[over,setOver]=useState(null);
+  const [drag,setDrag]=useState(null),[over,setOver]=useState(null),[desf,setDesf]=useState(null);
   const [modalConv,setModalConv]=useState(null),[editLead,setEditLead]=useState(null);
   const [pendMerge,setPendMerge]=useState(null),[mergeOver,setMergeOver]=useState(null);
   const [pipeSel,setPipeSel]=useState("tudo");
@@ -1536,7 +1595,8 @@ function TotalBoard({search,account,userId,onToast}){
 
   const move=async(it,stName,stId,force)=>{
     if(it.type==="conv"){ if(it.raw.stage_id===stId)return;
-      if(stName==="Agendado"){ setAgendar({conv:it.raw,to:stId}); return; }
+      if(!force&&callPendente(it.raw,stages)){ setDesf({conv:it.raw,preset:stName}); return; }
+      if(stName==="Agendado"||stName==="2ª reunião"){ setAgendar({conv:it.raw,to:stId}); return; }
       if(stName==="Venda"){ setVenda({conv:it.raw,to:stId}); return; }
       if(!force&&stName==="Alunos"&&!(it.raw.venda_em||Number(it.raw.deal_value)>0)){ const vdSt=stages.find(s=>s.name==="Venda"); if(vdSt){ setVenda({conv:it.raw,to:stId,viaVenda:vdSt.id}); return; } }
       setConvs(cs=>cs.map(c=>c.id===it.raw.id?{...c,stage_id:stId,kanban_stages:{name:stName}}:c));
@@ -1555,10 +1615,11 @@ function TotalBoard({search,account,userId,onToast}){
     onConfirm: async (res)=>{ const cid=agendar.conv.id, to=agendar.to;
       const og=function(c){return res.origem||c.origem;};
       const cl=function(c){return res.closer||c.closer;};
-      setConvs(cs=>cs.map(c=>c.id===cid?{...c,stage_id:to,agenda_inicio:res.inicio,agenda_link:res.meet,agenda_event_id:res.event_id,origem:og(c),closer:cl(c),kanban_stages:{...(c.kanban_stages||{}),name:"Agendado"}}:c));
-      setModalConv(m=>m&&m.id===cid?{...m,stage_id:to,agenda_inicio:res.inicio,agenda_link:res.meet,agenda_event_id:res.event_id,origem:og(m),closer:cl(m)}:m);
+      const stNm=(stages.find(s=>s.id===to)||{}).name||"Agendado";
+      setConvs(cs=>cs.map(c=>c.id===cid?{...c,stage_id:to,agenda_inicio:res.inicio,agenda_link:res.meet,agenda_event_id:res.event_id,origem:og(c),closer:cl(c),call_status:null,call_em:null,kanban_stages:{...(c.kanban_stages||{}),name:stNm}}:c));
+      setModalConv(m=>m&&m.id===cid?{...m,stage_id:to,agenda_inicio:res.inicio,agenda_link:res.meet,agenda_event_id:res.event_id,origem:og(m),closer:cl(m),call_status:null,call_em:null,kanban_stages:{...(m.kanban_stages||{}),name:stNm}}:m);
       setAgendar(null);
-      const patch={stage_id:to,agenda_inicio:res.inicio,agenda_link:res.meet,agenda_event_id:res.event_id};
+      const patch={stage_id:to,agenda_inicio:res.inicio,agenda_link:res.meet,agenda_event_id:res.event_id,call_status:null,call_em:null};
       if(res.origem)patch.origem=res.origem;
       if(res.closer)patch.closer=res.closer;
       const {error}=await sb.from("conversations").update(patch).eq("id",cid);
@@ -1609,7 +1670,7 @@ function TotalBoard({search,account,userId,onToast}){
   const modal = modalConv && h("div",{className:"overlay",onClick:()=>setModalConv(null)},
     h("div",{style:{background:"var(--card)",borderRadius:18,width:"100%",maxWidth:940,height:"84vh",display:"flex",overflow:"hidden"},onClick:e=>e.stopPropagation()},
       h("div",{style:{flex:"1 1 58%",display:"flex",flexDirection:"column",borderRight:"1px solid var(--line)",minWidth:0}},
-        h(ConversationPane,{conv:modalConv,channel:modalConv.channel,account:account,userId:userId,stages:stages,onStageChange:(conv,to)=>move({type:"conv",raw:conv},(stages.find(s=>s.id===to)||{}).name,to),onToast:onToast})
+        h(ConversationPane,{conv:modalConv,channel:modalConv.channel,account:account,userId:userId,stages:stages,onStageChange:(conv,to)=>move({type:"conv",raw:conv},(stages.find(s=>s.id===to)||{}).name,to),onToast:onToast,onDesfecho:c=>setDesf({conv:c})})
       ),
       h("div",{style:{flex:"0 0 330px",overflowY:"auto"}}, h(LeadFicha,{conv:modalConv,onToast:onToast,onSaved:onFichaSaved}))
     )
@@ -1655,7 +1716,10 @@ function TotalBoard({search,account,userId,onToast}){
         cards.length===0&&h("div",{className:"empty",style:{padding:14}},"—")
       );
     })),
-    modal, leadModal, mergeModal, agendarModal, vendaModal
+    modal, leadModal, mergeModal, agendarModal, vendaModal,
+    desf&&h(DesfechoModal,{conv:desf.conv,stages:stages,userId:userId,preset:desf.preset,onToast:onToast,onClose:()=>setDesf(null),
+      onSaved:nv=>{ const ap=c=>c&&c.id===nv.id?{...c,...nv}:c; setConvs(cs=>cs.map(ap)); setModalConv(ap); },
+      onMove:(nv,to)=>move({type:"conv",raw:nv},(stages.find(s=>s.id===to)||{}).name,to,true)})
   );
 }
 
