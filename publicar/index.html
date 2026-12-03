@@ -1287,7 +1287,7 @@ function DesfechoModal({conv,stages,userId,preset,onClose,onToast,onSaved,onMove
 }
 const PIPELINES={
   aquisicao:{label:"Aquisição",stages:["Novo Lead","FUP1","FUP2","FUP3","FUP4","Agendado","Não comercial"]},
-  vendas:{label:"Vendas",stages:["Agendado","2ª reunião","Reunião feita","FUP4","Em negociação","FUP5","Venda","Perdido"]},
+  vendas:{label:"Vendas",stages:["Agendado","2ª reunião","FUP4","Em negociação","FUP5","Venda","Perdido"]},
   // funil da IA do WhatsApp Oficial: só os cards com funil="funil-diagnostico-whatsapp"; a IA move sozinha
   diag_whats:{label:"🎯 Diagnóstico WhatsApp",funil:"funil-diagnostico-whatsapp",stages:["Novo Lead","FUP1","FUP2","FUP3","Agendado","FUP4","FUP5"],
     rotulos:{"FUP1":"nunca respondeu","FUP2":"respondeu","FUP3":"quase agendou","FUP4":"no show","FUP5":"nutrição"}}
