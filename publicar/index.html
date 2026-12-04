@@ -4216,7 +4216,7 @@ function GestaoView({onToast}){
 /* ===================== LISTA DE CLIENTES (04/12/2026) =====
    Estilo ClickUp: menu à esquerda (status / programa) + lista agrupada por status.
    Fonte: rpc clientes_base() — todos os clientes da base, inclusive cards arquivados e mentorados legados. */
-var CLI_FASES=[["Onboarding","#2563EB"],["Rodando","#16A34A"],["Contrato","#D97706"],["Sem jornada","#6B7280"]];
+var CLI_FASES=[["Contrato","#D97706"],["Onboarding","#2563EB"],["Construção","#7C3AED"],["Rodando","#16A34A"],["Primeiros resultados","#0F766E"],["Sem jornada","#6B7280"]];
 var CLI_FASE_COR={}; CLI_FASES.forEach(function(f){CLI_FASE_COR[f[0]]=f[1];});
 var CLI_CS_L={FORM_ENVIADO:"Form do contrato enviado",CONTRATO_ENVIADO:"Contrato enviado",CONTRATO_ASSINADO:"Contrato assinado",CALL_MARCADA:"Call marcada",CALL1_FEITA:"Call 1 feita",CALL2_FEITA:"Call 2 feita",PAGAMENTO_TOTAL:"Pagamento total"};
 function cliOnde(x){
@@ -4233,6 +4233,18 @@ function ClientesListaView({search,onToast}){
   const [busca,setBusca]=useState("");
   const [fechados,setFechados]=useState({});
   const [jorSel,setJorSel]=useState(null);
+  const [menuSt,setMenuSt]=useState(null);
+  const [meuNome,setMeuNome]=useState("time");
+  useEffect(function(){ (async function(){ try{ var s=await sb.auth.getSession(); var uid=s&&s.data&&s.data.session&&s.data.session.user&&s.data.session.user.id; if(uid){ var m=await sb.from("team_members").select("full_name").eq("id",uid).maybeSingle(); if(m.data&&m.data.full_name)setMeuNome(m.data.full_name); } }catch(e){} })(); },[]);
+  useEffect(function(){ if(!menuSt)return; var f=function(){setMenuSt(null);}; document.addEventListener("click",f); return function(){document.removeEventListener("click",f);}; },[menuSt]);
+  async function trocaStatus(x,st){
+    setMenuSt(null);
+    var r=st?await sb.from("cliente_status_manual").upsert([{ref_id:x.id,status:st,atualizado_por:meuNome,atualizado_em:new Date().toISOString()}],{onConflict:"ref_id"})
+            :await sb.from("cliente_status_manual").delete().eq("ref_id",x.id);
+    if(r.error)return onToast("Erro: "+r.error.message);
+    setRows(function(rs){ return rs.map(function(y){ return y.id!==x.id?y:Object.assign({},y,{fase:st||y.fase_auto,status_manual:st||null,status_por:st?meuNome:null,status_em:st?new Date().toISOString():null}); }); });
+    onToast(x.nome+" → "+(st||"status automático ("+x.fase_auto+")"));
+  }
   const load=useCallback(async function(){ var r=await sb.rpc("clientes_base"); if(r.error){ setErro(r.error.message); setRows([]); return; } setErro(null); setRows(r.data||[]); },[]);
   useEffect(function(){ load(); },[load]);
   function escolhe(s){ setSel(s); try{ localStorage.setItem("reino_clilista_sel",JSON.stringify(s)); }catch(e){} }
@@ -4257,8 +4269,15 @@ function ClientesListaView({search,onToast}){
       h("div",{style:{minWidth:0}},
         h("div",{style:{fontWeight:700,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"},title:x.nome},x.nome),
         h("div",{style:{fontSize:11,color:"var(--muted)",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},(x.username?"@"+x.username:"")+(x.arquivado?(x.username?" · ":"")+"card arquivado":"")+(x.tipo==="mentorado"?"sem card no CRM":""))),
-      h("div",{style:{display:"flex",alignItems:"center",gap:8,minWidth:0}},
-        h("span",{style:{background:cor,color:"#fff",fontSize:10,fontWeight:800,textTransform:"uppercase",letterSpacing:.3,borderRadius:5,padding:"2px 7px",whiteSpace:"nowrap"}},x.fase),
+      h("div",{style:{display:"flex",alignItems:"center",gap:8,minWidth:0,position:"relative"}},
+        h("button",{onClick:function(e){ e.stopPropagation(); setMenuSt(menuSt===x.id?null:x.id); },title:x.status_manual?("Escolhido por "+(x.status_por||"time")+(x.status_em?" em "+fmtDateBR(x.status_em):"")+" · automático seria "+x.fase_auto):"Status automático · clique para trocar",
+          style:{background:cor,color:"#fff",fontSize:10,fontWeight:800,textTransform:"uppercase",letterSpacing:.3,borderRadius:5,padding:"3px 8px",whiteSpace:"nowrap",border:0,cursor:"pointer"}},(x.status_manual?"✋ ":"")+x.fase+" ▾"),
+        menuSt===x.id&&h("div",{onClick:function(e){e.stopPropagation();},style:{position:"absolute",top:"100%",left:0,marginTop:4,zIndex:50,background:"var(--card)",border:"1px solid var(--line)",borderRadius:10,boxShadow:"0 8px 24px rgba(0,0,0,.15)",padding:6,minWidth:200}},
+          CLI_FASES.filter(function(f){return f[0]!=="Sem jornada";}).map(function(f){ var on=x.fase===f[0];
+            return h("button",{key:f[0],onClick:function(){trocaStatus(x,f[0]);},style:{display:"flex",alignItems:"center",gap:8,width:"100%",border:0,background:on?"var(--bg)":"transparent",cursor:"pointer",padding:"6px 8px",borderRadius:6,fontSize:12.5,fontWeight:on?800:600,color:"var(--ink)",textAlign:"left"}},
+              h("span",{style:{width:9,height:9,borderRadius:3,background:f[1]}}),f[0],on?" ✓":""); }),
+          h("div",{style:{borderTop:"1px solid var(--line)",margin:"4px 0"}}),
+          h("button",{onClick:function(){trocaStatus(x,null);},disabled:!x.status_manual,style:{width:"100%",border:0,background:"transparent",cursor:x.status_manual?"pointer":"default",padding:"6px 8px",borderRadius:6,fontSize:12,color:"var(--muted)",textAlign:"left"}},"↺ Automático ("+x.fase_auto+")")),
         h("span",{style:{fontSize:12,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"},title:cliOnde(x)},cliOnde(x))),
       h("div",{style:{fontSize:12}},x.produto),
       h("div",{style:{fontSize:12,color:"var(--muted)"}},x.venda_em?fmtDateBR(x.venda_em):"—"),
@@ -4285,7 +4304,7 @@ function ClientesListaView({search,onToast}){
       vis.length===0?h("div",{className:"empty",style:{padding:"28px 14px",color:"var(--muted)"}},"Nenhum cliente aqui."):
       h("div",{style:{minWidth:1000,padding:"4px 0 28px"}},
         grupos.map(function(g){ var fechado=!!fechados[g[0]];
-          return h("div",{key:g[0],style:{margin:"10px 14px 0",border:"1px solid var(--line)",borderRadius:12,background:"var(--card)",overflow:"hidden"}},
+          return h("div",{key:g[0],style:{margin:"10px 14px 0",border:"1px solid var(--line)",borderRadius:12,background:"var(--card)"}},
             h("button",{onClick:function(){ var n=Object.assign({},fechados); n[g[0]]=!fechado; setFechados(n); },style:{display:"flex",alignItems:"center",gap:8,width:"100%",border:0,background:"transparent",cursor:"pointer",padding:"10px 14px",color:"var(--ink)"}},
               h("span",{style:{fontSize:11,color:"var(--muted)",width:10}},fechado?"▸":"▾"),
               h("span",{style:{background:g[1],color:"#fff",fontSize:11,fontWeight:800,textTransform:"uppercase",letterSpacing:.4,borderRadius:6,padding:"3px 9px"}},g[0]),

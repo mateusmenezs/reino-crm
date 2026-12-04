@@ -1,3 +1,16 @@
+-- Status escolhido na mão (passa por cima do automático). ref_id = conversation.id ou mentorado.id
+create table if not exists public.cliente_status_manual (
+  ref_id uuid primary key,
+  status text not null,
+  atualizado_por text,
+  atualizado_em timestamptz not null default now()
+);
+alter table public.cliente_status_manual enable row level security;
+drop policy if exists csm_time on public.cliente_status_manual;
+create policy csm_time on public.cliente_status_manual for all to authenticated
+  using (is_team_member() or is_staff()) with check (is_team_member() or is_staff());
+grant select, insert, update, delete on public.cliente_status_manual to authenticated;
+
 -- Lista de TODOS os clientes da base (aba Clientes > Lista), 1 linha por cliente.
 -- Cliente = contato com card que tem produto ou ficou em Venda/Alunos, ou que virou mentorado.
 -- Inclui cards arquivados depois da venda e mentorados sem card (legado).
@@ -66,7 +79,9 @@ begin
              case when m.status_cs in ('FORM_ENVIADO','CONTRATO_ENVIADO') then 'Contrato' else 'Sem jornada' end
         from mentorados m where m.source_conversation_id is null
     )
-    select jsonb_agg(to_jsonb(l) order by l.nome) from linhas l
+    select jsonb_agg(to_jsonb(l) || jsonb_build_object('fase_auto', l.fase, 'fase', coalesce(sm.status, l.fase),
+                     'status_manual', sm.status, 'status_por', sm.atualizado_por, 'status_em', sm.atualizado_em) order by l.nome)
+      from linhas l left join cliente_status_manual sm on sm.ref_id = l.id
   ), '[]'::jsonb);
 end $function$;
 grant execute on function public.clientes_base() to authenticated;
