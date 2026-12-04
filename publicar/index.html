@@ -4220,9 +4220,10 @@ var CLI_FASES=[["Contrato","#D97706"],["Onboarding","#2563EB"],["Construção","
 var CLI_FASE_COR={}; CLI_FASES.forEach(function(f){CLI_FASE_COR[f[0]]=f[1];});
 var CLI_CS_L={FORM_ENVIADO:"Form do contrato enviado",CONTRATO_ENVIADO:"Contrato enviado",CONTRATO_ASSINADO:"Contrato assinado",CALL_MARCADA:"Call marcada",CALL1_FEITA:"Call 1 feita",CALL2_FEITA:"Call 2 feita",PAGAMENTO_TOTAL:"Pagamento total"};
 function cliOnde(x){
-  if(x.fase==="Rodando")return "Campanha rodando · análise diária";
+  var fa=x.fase_auto||x.fase;
+  if(fa==="Rodando")return "Todas as calls feitas";
   var ca=x.call_atual;
-  if(x.fase==="Onboarding"&&ca)return "Call "+ca.ordem+" de "+(x.calls_total||0)+" · "+ca.titulo+" · "+(ca.status==="agendada"&&ca.inicio?"agendada "+fmtDateBR(ca.inicio):ca.status==="confirmar"?"confirmar se aconteceu":"a agendar")+(ca.responsavel?" · "+ca.responsavel:"");
+  if(fa==="Onboarding"&&ca)return "Call "+ca.ordem+" de "+(x.calls_total||0)+" · "+ca.titulo+" · "+(ca.status==="agendada"&&ca.inicio?"agendada "+fmtDateBR(ca.inicio):ca.status==="confirmar"?"confirmar se aconteceu":"a agendar")+(ca.responsavel?" · "+ca.responsavel:"");
   if(x.status_cs)return CLI_CS_L[x.status_cs]||x.status_cs;
   return x.etapa_crm?("Card em "+x.etapa_crm):"—";
 }
